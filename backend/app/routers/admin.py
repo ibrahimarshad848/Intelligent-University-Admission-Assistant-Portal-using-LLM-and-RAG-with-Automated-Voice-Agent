@@ -1,0 +1,224 @@
+"""Admin screens: dashboard, applications, catalogue editing, RAG data, AI settings, admins."""
+from datetime import datetime, timezone
+from uuid import UUID
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, create_model
+from supabase import Client
+
+from ..auth import CurrentUser, require_admin
+from ..config import get_settings
+from ..db import get_db
+from ..schemas import (AdminInvite, AiSettingsUpdate, AiTestRequest, ApplicationReview, ApplicationStatus,
+                       DeadlineIn, FeeIn, ProgramIn, RagUrlSource, RequiredDocumentIn, ScholarshipIn)
+from ..services import rag
+
+router = APIRouter(prefix="/admin", tags=["Admin"], dependencies=[Depends(require_admin)])
+
+
+def _count(db: Client, table: str, **eq) -> int:
+    q = db.table(table).select("id", count="exact").limit(1)
+    for k, v in eq.items():
+        q = q.eq(k, v)
+    return q.execute().count or 0
+
+
+# ---------------------------------------------------------------- dashboard
+@router.get("/dashboard")
+def dashboard(db: Client = Depends(get_db)):
+    return {
+        "students": _count(db, "profiles", role="student"),
+        "applications": _count(db, "applications"),
+        "pending": _count(db, "applications", status="pending"),
+        "under_review": _count(db, "applications", status="under_review"),
+        "approved": _count(db, "applications", status="approved"),
+        "rejected": _count(db, "applications", status="rejected"),
+        "programs": _count(db, "programs", is_active=True),
+        "rag_sources_ready": _count(db, "rag_sources", status="ready"),
+        "calls": _count(db, "call_logs"),
+    }
+
+
+@router.get("/students")
+def students(q: str | None = None, db: Client = Depends(get_db)):
+    query = db.table("profiles").select("id,full_name,email,phone,cnic,created_at,academics:student_academics(*)") \
+        .eq("role", "student").order("created_at", desc=True)
+    if q:
+        safe = q.replace(",", " ").strip()
+        query = query.or_(f"full_name.ilike.%{safe}%,email.ilike.%{safe}%,cnic.ilike.%{safe}%")
+    return query.limit(500).execute().data
+
+
+# ---------------------------------------------------------------- applications
+@router.get("/applications")
+def applications(status: ApplicationStatus | None = None, program_id: UUID | None = None,
+                 db: Client = Depends(get_db)):
+    query = db.table("applications").select(
+        "*, student:profiles!applications_student_id_fkey(id,full_name,email,phone,cnic),"
+        " program:programs(id,name,department), documents:uploaded_documents(*)"
+    ).order("created_at", desc=True)
+    if status:
+        query = query.eq("status", status.value)
+    if program_id:
+        query = query.eq("program_id", str(program_id))
+    return query.limit(500).execute().data
+
+
+@router.patch("/applications/{application_id}")
+def review_application(application_id: UUID, body: ApplicationReview,
+                       admin: CurrentUser = Depends(require_admin), db: Client = Depends(get_db)):
+    rows = db.table("applications").update({
+        "status": body.status.value, "admin_remarks": body.admin_remarks,
+        "reviewed_by": admin.id, "reviewed_at": datetime.now(timezone.utc).isoformat(),
+    }).eq("id", str(application_id)).execute().data
+    if not rows:
+        raise HTTPException(404, "Application not found")
+    return rows[0]
+
+
+@router.get("/documents/{document_id}/link")
+def document_link(document_id: UUID, db: Client = Depends(get_db)):
+    """A link that opens the student's uploaded file for 10 minutes."""
+    rows = db.table("uploaded_documents").select("file_path").eq("id", str(document_id)).limit(1).execute().data
+    if not rows:
+        raise HTTPException(404, "Document not found")
+    res = db.storage.from_("student-documents").create_signed_url(rows[0]["file_path"], 600)
+    return {"url": res.get("signedURL") or res.get("signedUrl")}
+
+
+# ---------------------------------------------------------------- catalogue editing
+def _partial(model: type[BaseModel]) -> type[BaseModel]:
+    """Same fields as `model`, but all optional (for PATCH)."""
+    fields = {name: (f.annotation | None, None) for name, f in model.model_fields.items()}
+    return create_model(f"{model.__name__}Update", **fields)
+
+
+def _crud(path: str, table: str, model: type[BaseModel]):
+    patch_model = _partial(model)
+
+    @router.post(f"/{path}", status_code=201, name=f"create_{table}")
+    def create(body: model, db: Client = Depends(get_db)):  # type: ignore[valid-type]
+        return db.table(table).insert(body.model_dump(mode="json")).execute().data[0]
+
+    @router.patch(f"/{path}/{{item_id}}", name=f"update_{table}")
+    def update(item_id: UUID, body: patch_model, db: Client = Depends(get_db)):  # type: ignore[valid-type]
+        rows = db.table(table).update(body.model_dump(mode="json", exclude_unset=True)) \
+            .eq("id", str(item_id)).execute().data
+        if not rows:
+            raise HTTPException(404, "Not found")
+        return rows[0]
+
+    @router.delete(f"/{path}/{{item_id}}", status_code=204, name=f"delete_{table}")
+    def delete(item_id: UUID, db: Client = Depends(get_db)):
+        db.table(table).delete().eq("id", str(item_id)).execute()
+
+
+_crud("programs", "programs", ProgramIn)
+_crud("fees", "fee_structure", FeeIn)
+_crud("scholarships", "scholarships", ScholarshipIn)
+_crud("deadlines", "deadlines", DeadlineIn)
+_crud("required-documents", "required_documents", RequiredDocumentIn)
+
+
+# ---------------------------------------------------------------- RAG data sources
+@router.get("/rag/sources")
+def rag_sources(db: Client = Depends(get_db)):
+    return db.table("rag_sources").select("*").order("created_at", desc=True).execute().data
+
+
+@router.post("/rag/sources/file", status_code=201)
+def add_rag_file(background: BackgroundTasks, file: UploadFile = File(...), title: str | None = Form(None),
+                 admin: CurrentUser = Depends(require_admin), db: Client = Depends(get_db)):
+    name = file.filename or "file"
+    if not name.lower().endswith((".pdf", ".txt", ".md", ".docx")):
+        raise HTTPException(400, "Only PDF, Word (.docx), .txt or .md files")
+    data = file.file.read()
+    if len(data) > get_settings().max_rag_file_mb * 1024 * 1024:
+        raise HTTPException(400, f"File is larger than {get_settings().max_rag_file_mb} MB")
+    path = rag.storage_path("sources", name)
+    db.storage.from_(rag.RAG_BUCKET).upload(path, data, {"content-type": file.content_type or "application/octet-stream"})
+    row = db.table("rag_sources").insert({"title": title or name, "source_type": "file",
+                                          "file_path": path, "uploaded_by": admin.id}).execute().data[0]
+    background.add_task(rag.ingest_source, db, row["id"])
+    return row
+
+
+@router.post("/rag/sources/url", status_code=201)
+def add_rag_url(body: RagUrlSource, background: BackgroundTasks,
+                admin: CurrentUser = Depends(require_admin), db: Client = Depends(get_db)):
+    if not body.url.startswith(("http://", "https://")):
+        raise HTTPException(400, "Link must start with http:// or https://")
+    row = db.table("rag_sources").insert({"title": body.title, "source_type": "url",
+                                          "url": body.url, "uploaded_by": admin.id}).execute().data[0]
+    background.add_task(rag.ingest_source, db, row["id"])
+    return row
+
+
+@router.post("/rag/sources/{source_id}/reprocess")
+def reprocess(source_id: UUID, background: BackgroundTasks, db: Client = Depends(get_db)):
+    background.add_task(rag.ingest_source, db, str(source_id))
+    return {"message": "Processing started"}
+
+
+@router.delete("/rag/sources/{source_id}", status_code=204)
+def delete_source(source_id: UUID, db: Client = Depends(get_db)):
+    rows = db.table("rag_sources").select("file_path").eq("id", str(source_id)).limit(1).execute().data
+    if rows and rows[0].get("file_path"):
+        db.storage.from_(rag.RAG_BUCKET).remove([rows[0]["file_path"]])
+    db.table("rag_sources").delete().eq("id", str(source_id)).execute()
+
+
+# ---------------------------------------------------------------- AI management
+@router.get("/ai-settings")
+def ai_settings(db: Client = Depends(get_db)):
+    return rag.get_ai_settings(db)
+
+
+@router.patch("/ai-settings")
+def update_ai_settings(body: AiSettingsUpdate, admin: CurrentUser = Depends(require_admin),
+                       db: Client = Depends(get_db)):
+    changes = body.model_dump(exclude_none=True)
+    if not changes:
+        raise HTTPException(400, "Nothing to update")
+    return db.table("ai_settings").update({**changes, "updated_by": admin.id}).eq("id", 1).execute().data[0]
+
+
+@router.post("/ai-settings/test")
+def test_ai(body: AiTestRequest, db: Client = Depends(get_db)):
+    return rag.answer(db, body.question)
+
+
+# ---------------------------------------------------------------- admins & logs
+@router.post("/invite", status_code=201)
+def invite_admin(body: AdminInvite, db: Client = Depends(get_db)):
+    """Sends an invite email. The new person becomes an admin after accepting it."""
+    email = body.email.lower()
+    domain = get_settings().admin_email_domain.strip().lstrip("@").lower()
+    if domain and not email.endswith("@" + domain):
+        raise HTTPException(400, f"Admin email must end with @{domain}")
+    existing = db.table("profiles").select("id").eq("email", email).limit(1).execute().data
+    if existing:
+        user_id = existing[0]["id"]
+    else:
+        try:
+            res = db.auth.admin.invite_user_by_email(email, {
+                "data": {"full_name": body.full_name or ""},
+                "redirect_to": f"{get_settings().frontend_url}/set-password",
+            })
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, f"Invite failed: {e}")
+        user_id = res.user.id
+    db.table("profiles").update({"role": "admin"}).eq("id", user_id).execute()
+    return {"message": f"{email} is now an admin" + ("" if existing else " (invite email sent)"), "user_id": user_id}
+
+
+@router.get("/admins")
+def admins(db: Client = Depends(get_db)):
+    return db.table("profiles").select("id,full_name,email,created_at").eq("role", "admin").execute().data
+
+
+@router.get("/call-logs")
+def call_logs(db: Client = Depends(get_db)):
+    """Filled by the calling agent (next phase)."""
+    return db.table("call_logs").select("*, student:profiles!call_logs_student_id_fkey(id,full_name,phone)") \
+        .order("created_at", desc=True).limit(500).execute().data
