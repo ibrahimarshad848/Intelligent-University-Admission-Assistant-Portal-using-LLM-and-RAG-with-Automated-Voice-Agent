@@ -1,5 +1,6 @@
 import { useNavigate, useLocation } from "react-router-dom";
 import logoSrc from "@/assets/logo.svg";
+import { clearSession, getSession } from "@/lib/api";
 
 const navItems = [
   { label: "Dashboard", icon: "⊞", route: "/admin/dashboard" },
@@ -97,13 +98,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             fontSize: "12px", color: "#fff", fontWeight: 700, flexShrink: 0,
           }}>AD</div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: "13px", color: "#fff", fontWeight: 600, fontFamily: "'Poppins', sans-serif" }}>Admin User</div>
+            <div style={{ fontSize: "13px", color: "#fff", fontWeight: 600, fontFamily: "'Poppins', sans-serif" }}>{getSession()?.name ?? getSession()?.email ?? "Admin"}</div>
             <div style={{ fontSize: "10.5px", color: "rgba(255,255,255,0.45)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              admin@uniassist.edu...
+              {getSession()?.email ?? ""}
             </div>
           </div>
           <button
-            onClick={() => navigate("/")}
+            onClick={() => { clearSession(); navigate("/"); }}
             style={{ background: "none", border: "none", cursor: "pointer", color: "rgba(255,255,255,0.5)", padding: "2px" }}
             title="Logout"
           >

@@ -1,31 +1,45 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import StudentNavbar from "../../components/StudentNavbar";
+import { useApi } from "@/lib/useApi";
+import { api } from "@/lib/api";
 
-const programs = ["Computer Science", "Electrical Engineering", "Business Administration", "Medicine (MBBS)", "Civil Engineering", "Data Science", "Psychology", "Artificial Intelligence"];
+type EligResult = { program_id: string; program_name: string; department: string; min_percentage: number;
+  eligible: boolean; reasons: string[] };
+type EligResponse = { academics: { matric_percentage: number | null; inter_percentage: number | null }; results: EligResult[] };
 
 export default function CheckEligibility() {
   const navigate = useNavigate();
-  const [matric, setMatric] = useState("");
-  const [inter, setInter] = useState("");
+  const { data, error: loadError } = useApi<EligResponse | null>("/student/eligibility", null);
+  const matric = data?.academics.matric_percentage != null ? String(data.academics.matric_percentage) : "";
+  const inter = data?.academics.inter_percentage != null ? String(data.academics.inter_percentage) : "";
+  const setMatric = (_: string) => {};
+  const setInter = (_: string) => {};
+  const programs = (data?.results ?? []).map((r) => r.program_name);
   const [program, setProgram] = useState("");
-  const [result, setResult] = useState<null | { eligible: boolean; message: string; programs: string[] }>(null);
+  const [applyMsg, setApplyMsg] = useState<string | null>(null);
+  const [result, setResult] = useState<null | { eligible: boolean; message: string; programs: string[]; id: string }>(null);
 
   const check = () => {
-    const m = parseFloat(matric);
-    const i = parseFloat(inter);
-    if (!m || !i || !program) return;
-    const avg = (m + i) / 2;
-    const eligible = avg >= 60;
+    const r = data?.results.find((x) => x.program_name === program);
+    if (!r) return;
+    setApplyMsg(null);
     setResult({
-      eligible,
-      message: eligible
-        ? `With a ${avg.toFixed(1)}% average, you qualify for ${program} admission!`
-        : `Your ${avg.toFixed(1)}% average is below the minimum 60% required for ${program}.`,
-      programs: eligible
-        ? ["Computer Science", "Data Science", "Business Administration", "Artificial Intelligence"].filter(p => p !== program).slice(0, 3)
-        : [],
+      eligible: r.eligible,
+      id: r.program_id,
+      message: r.reasons.join(" "),
+      programs: data!.results.filter((x) => x.eligible && x.program_name !== program).map((x) => x.program_name).slice(0, 6),
     });
+  };
+
+  const apply = async () => {
+    if (!result) return;
+    try {
+      await api("/student/applications", { method: "POST", json: { program_id: result.id } });
+      setApplyMsg("✅ Application submitted! You can see its status on your dashboard.");
+    } catch (e) {
+      setApplyMsg(`⚠️ ${(e as Error).message}`);
+    }
   };
 
   const inputStyle: React.CSSProperties = {
@@ -54,19 +68,24 @@ export default function CheckEligibility() {
           Check Your Admission <span style={{ color: "#2563eb" }}>Eligibility</span>
         </h1>
         <p style={{ color: "#64748b", fontSize: "14px", margin: "0 0 32px", lineHeight: 1.6 }}>
-          Enter your academic scores to discover which programs you qualify for.
+          Your marks from signup are checked against each Indus University program's real admission rules.
         </p>
 
+        {loadError && (
+          <div style={{ background: "#fef2f2", border: "1px solid #fca5a5", color: "#991b1b", borderRadius: "10px", padding: "10px 14px", marginBottom: "16px", fontSize: "13px" }}>
+            {loadError}
+          </div>
+        )}
         {/* Input cards */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px", marginBottom: "24px" }}>
           {[
             {
               icon: "🏅", title: "Matric Percentage", sub: "Grade 10 / SSC",
-              value: matric, setter: setMatric, placeholder: "e.g. 85", type: "number",
+              value: matric, setter: setMatric, placeholder: "From your profile", type: "number",
             },
             {
               icon: "📈", title: "Intermediate %", sub: "Grade 12 / HSSC",
-              value: inter, setter: setInter, placeholder: "e.g. 78", type: "number",
+              value: inter, setter: setInter, placeholder: "From your profile", type: "number",
             },
           ].map((field) => (
             <div key={field.title} style={{
@@ -91,7 +110,9 @@ export default function CheckEligibility() {
                 placeholder={field.placeholder}
                 value={field.value}
                 onChange={(e) => field.setter(e.target.value)}
-                style={inputStyle}
+                readOnly
+                title="Taken from the marks you entered at signup"
+                style={{ ...inputStyle, background: "#f8fafc" }}
                 min={0} max={100}
               />
             </div>
@@ -128,20 +149,20 @@ export default function CheckEligibility() {
         {/* Check button */}
         <button
           onClick={check}
-          disabled={!matric || !inter || !program}
+          disabled={!program}
           style={{
             width: "100%", padding: "16px",
-            background: (!matric || !inter || !program)
+            background: (!program)
               ? "#c7d7f7"
               : "linear-gradient(135deg, #2563eb, #7c3aed)",
             color: "#fff", border: "none", borderRadius: "12px",
             fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "16px",
-            cursor: (!matric || !inter || !program) ? "not-allowed" : "pointer",
-            boxShadow: (!matric || !inter || !program) ? "none" : "0 6px 20px rgba(37,99,235,0.35)",
+            cursor: (!program) ? "not-allowed" : "pointer",
+            boxShadow: (!program) ? "none" : "0 6px 20px rgba(37,99,235,0.35)",
             transition: "all 0.22s ease",
             display: "flex", alignItems: "center", justifyContent: "center", gap: "8px",
           }}
-          onMouseEnter={(e) => { if (matric && inter && program) e.currentTarget.style.transform = "translateY(-1px)"; }}
+          onMouseEnter={(e) => { if (program) e.currentTarget.style.transform = "translateY(-1px)"; }}
           onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; }}
         >
           ✨ Check Eligibility
@@ -168,6 +189,15 @@ export default function CheckEligibility() {
             <p style={{ color: result.eligible ? "#166534" : "#991b1b", fontSize: "14px", margin: "0 0 12px" }}>
               {result.message}
             </p>
+            {result.eligible && (
+              <div style={{ margin: "0 0 14px" }}>
+                <button type="button" onClick={apply} style={{
+                  padding: "10px 20px", borderRadius: "10px", border: "none", cursor: "pointer",
+                  background: "linear-gradient(135deg,#16a34a,#15803d)", color: "#fff", fontWeight: 600, fontSize: "14px",
+                }}>Apply to this program</button>
+                {applyMsg && <p style={{ fontSize: "13px", margin: "8px 0 0", color: "#334155" }}>{applyMsg}</p>}
+              </div>
+            )}
             {result.programs.length > 0 && (
               <div>
                 <p style={{ fontSize: "13px", color: "#166534", fontWeight: 600, margin: "0 0 8px" }}>

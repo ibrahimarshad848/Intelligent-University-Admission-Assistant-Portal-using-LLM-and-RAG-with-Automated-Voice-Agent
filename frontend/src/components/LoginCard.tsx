@@ -1,6 +1,8 @@
 import { useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import logoSrc from "@/assets/logo.svg";
+import { api, saveSession, type Role } from "@/lib/api";
+import SignupForm from "./SignupForm";
 
 const GoogleIcon = () => (
   <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
@@ -104,6 +106,44 @@ export default function LoginCard() {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [focusedField, setFocusedField] = useState<string | null>(null);
+  const [view, setView] = useState<"login" | "signup">("login");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+
+  type LoginResult = { access_token: string };
+  type Me = { profile: { role: Role; full_name: string | null; email: string } };
+
+  const finishLogin = async (token: string, keep: boolean) => {
+    saveSession({ token, role: "student", name: null, email: "" }, keep);
+    const me = await api<Me>("/auth/me");
+    saveSession({ token, role: me.profile.role, name: me.profile.full_name, email: me.profile.email }, keep);
+    navigate(me.profile.role === "admin" ? "/admin/dashboard" : "/student/dashboard");
+  };
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true); setError(null); setInfo(null);
+    try { await fn(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  };
+
+  const handleStudentLogin = () => run(async () => {
+    if (!email || !password) throw new Error("Please enter your email and password");
+    const res = await api<LoginResult>("/auth/login", { method: "POST", json: { email, password } });
+    await finishLogin(res.access_token, remember);
+  });
+
+  const handleForgot = () => run(async () => {
+    if (!email) throw new Error("Enter your email above first, then press Forgot Password");
+    const res = await api<{ message: string }>("/auth/forgot-password", { method: "POST", json: { email } });
+    setInfo(res.message);
+  });
+
+  const handleVerifyOtp = () => run(async () => {
+    const code = otp.join("");
+    if (code.length !== 6) throw new Error("Enter the 6-digit code from your email");
+    const res = await api<LoginResult>("/auth/admin/otp/verify", { method: "POST", json: { email: adminEmail, code } });
+    await finishLogin(res.access_token, true);
+  });
 
   const startTimer = () => {
     setOtpTimer(60);
@@ -116,12 +156,13 @@ export default function LoginCard() {
     }, 1000);
   };
 
-  const handleSendOtp = () => {
+  const handleSendOtp = () => run(async () => {
     if (!adminEmail) return;
+    await api("/auth/admin/otp/send", { method: "POST", json: { email: adminEmail } });
     setOtpSent(true);
     setOtp(["", "", "", "", "", ""]);
     startTimer();
-  };
+  });
 
   const inputStyle = (field: string): React.CSSProperties => ({
     width: "100%",
@@ -225,7 +266,7 @@ export default function LoginCard() {
         {(["student", "admin"] as const).map((m) => (
           <button
             key={m}
-            onClick={() => { setMode(m); setOtpSent(false); setOtp(["","","","","",""]); }}
+            onClick={() => { setMode(m); setView("login"); setError(null); setInfo(null); setOtpSent(false); setOtp(["","","","","",""]); }}
             style={{
               flex: 1,
               padding: "8px 0",
@@ -248,8 +289,23 @@ export default function LoginCard() {
         ))}
       </div>
 
+      {(error || info) && (
+        <div role="alert" style={{
+          marginBottom: "14px", padding: "9px 12px", borderRadius: "9px", fontFamily: "'Inter'", fontSize: "12.5px", lineHeight: 1.45,
+          background: error ? "rgba(239,68,68,0.1)" : "rgba(34,197,94,0.1)",
+          border: `1px solid ${error ? "rgba(239,68,68,0.3)" : "rgba(34,197,94,0.3)"}`,
+          color: error ? "rgba(252,165,165,0.95)" : "rgba(134,239,172,0.95)",
+        }}>{error ?? info}</div>
+      )}
+
+      {mode === "student" && view === "signup" && (
+        <SignupForm inputStyle={inputStyle} labelStyle={labelStyle} setFocusedField={setFocusedField}
+          onDone={(msg) => { setView("login"); setError(null); setInfo(msg); }}
+          onBack={() => { setView("login"); setError(null); }} onError={setError} />
+      )}
+
       {/* ── STUDENT FORM ── */}
-      {mode === "student" && (
+      {mode === "student" && view === "login" && (
         <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
           <div>
             <label style={labelStyle}>Email Address</label>
@@ -313,19 +369,27 @@ export default function LoginCard() {
               </div>
               Remember me
             </label>
-            <a href="#" style={{ fontFamily: "'Inter'", fontSize: "12.5px", color: "rgba(96,165,250,0.85)", textDecoration: "none", fontWeight: 500, transition: "color 0.2s" }}
+            <a href="#" onClick={(e) => { e.preventDefault(); void handleForgot(); }} style={{ fontFamily: "'Inter'", fontSize: "12.5px", color: "rgba(96,165,250,0.85)", textDecoration: "none", fontWeight: 500, transition: "color 0.2s" }}
               onMouseEnter={(e) => { (e.target as HTMLAnchorElement).style.color = "rgba(147,197,253,1)"; }}
               onMouseLeave={(e) => { (e.target as HTMLAnchorElement).style.color = "rgba(96,165,250,0.85)"; }}>
               Forgot Password?
             </a>
           </div>
 
-          <SignInButton label="Sign In" onClick={() => navigate("/student/dashboard")} />
+          <SignInButton label={busy ? "Signing in..." : "Sign In"} onClick={handleStudentLogin} />
+
+          <p style={{ fontFamily: "'Inter'", fontSize: "12.5px", color: "rgba(148,197,255,0.6)", textAlign: "center", margin: 0 }}>
+            New student?{" "}
+            <a href="#" onClick={(e) => { e.preventDefault(); setView("signup"); setError(null); setInfo(null); }}
+              style={{ color: "rgba(96,165,250,0.9)", fontWeight: 600, textDecoration: "none" }}>
+              Create an account
+            </a>
+          </p>
 
           <Divider />
 
-          <GuestButton onClick={() => navigate("/student/dashboard")} />
-          <GoogleButton onClick={() => navigate("/student/dashboard")} />
+          <GuestButton onClick={() => navigate("/student/programs")} />
+          <GoogleButton onClick={() => setInfo("Google sign-in will be added later. Please use email and password for now.")} />
         </div>
       )}
 
@@ -377,7 +441,7 @@ export default function LoginCard() {
               onMouseEnter={(e) => { if (adminEmail) { (e.currentTarget).style.transform = "translateY(-1px)"; (e.currentTarget).style.boxShadow = "0 6px 24px rgba(59,130,246,0.45)"; }}}
               onMouseLeave={(e) => { (e.currentTarget).style.transform = "translateY(0)"; (e.currentTarget).style.boxShadow = adminEmail ? "0 4px 18px rgba(37,99,235,0.35)" : "none"; }}
             >
-              Send OTP to Email
+              {busy ? "Sending..." : "Send OTP to Email"}
             </button>
           ) : (
             <>
@@ -405,7 +469,7 @@ export default function LoginCard() {
                 )}
               </div>
 
-              <SignInButton label="Verify & Sign In" onClick={() => navigate("/admin/dashboard")} />
+              <SignInButton label={busy ? "Verifying..." : "Verify & Sign In"} onClick={handleVerifyOtp} />
             </>
           )}
         </div>
@@ -484,7 +548,7 @@ function GuestButton({ onClick }: { onClick?: () => void }) {
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
       </svg>
-      Continue as Guest — AI Assistant
+      Continue as Guest — Explore Programs
     </button>
   );
 }

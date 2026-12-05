@@ -1,15 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AdminLayout from "../../components/AdminLayout";
+import { useApi, formatDate } from "@/lib/useApi";
+import { api } from "@/lib/api";
 
-const sources = [
-  { name: "University Prospectus 2025", type: "PDF", size: "4.2 MB", chunks: 847, status: "Indexed", updated: "Jul 15, 2025", icon: "📄" },
-  { name: "Admission Requirements Database", type: "CSV", size: "1.8 MB", chunks: 1243, status: "Indexed", updated: "Jul 14, 2025", icon: "📊" },
-  { name: "Scholarship Policy Handbook", type: "PDF", size: "2.1 MB", chunks: 412, status: "Indexing", updated: "Jul 15, 2025", icon: "📄" },
-  { name: "Fee Structure 2024-2025", type: "Excel", size: "0.9 MB", chunks: 234, status: "Indexed", updated: "Jul 10, 2025", icon: "📊" },
-  { name: "HEC Regulation Guidelines", type: "PDF", size: "6.7 MB", chunks: 1890, status: "Indexed", updated: "Jul 8, 2025", icon: "📄" },
-  { name: "Campus FAQ Knowledge Base", type: "JSON", size: "0.4 MB", chunks: 520, status: "Failed", updated: "Jul 13, 2025", icon: "🗃️" },
-  { name: "Programme Course Outlines", type: "PDF", size: "11.2 MB", chunks: 0, status: "Pending", updated: "—", icon: "📄" },
-];
+type ApiSource = { id: string; title: string; source_type: "file" | "url"; file_path: string | null; url: string | null;
+  status: string; error_message: string | null; chunk_count: number; updated_at: string };
+const STATUS: Record<string, string> = { ready: "Indexed", processing: "Indexing", failed: "Failed", pending: "Pending" };
 
 const statusStyle: Record<string, { bg: string; color: string }> = {
   "Indexed": { bg: "#f0fdf4", color: "#15803d" },
@@ -18,16 +14,60 @@ const statusStyle: Record<string, { bg: string; color: string }> = {
   "Pending": { bg: "#fffbeb", color: "#92400e" },
 };
 
-const trendingQueries = [
-  { q: "What are the entry requirements for Computer Science?", hits: 842, change: "+14%", positive: true },
-  { q: "When is the application deadline for 2025 intake?", hits: 731, change: "+9%", positive: true },
-  { q: "How do I upload supporting documents?", hits: 619, change: "+22%", positive: true },
-  { q: "What scholarships are available for international students?", hits: 507, change: "+6%", positive: true },
-  { q: "Can I transfer credits from another institution?", hits: 388, change: "-3%", positive: false },
-];
-
 export default function RAGDataSources() {
   const [dragging, setDragging] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [url, setUrl] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const { data, reload } = useApi<ApiSource[]>("/admin/rag/sources", []);
+  const { data: topQ } = useApi<{ question: string; count: number }[]>("/admin/top-questions", []);
+  const trendingQueries = topQ.map((q) => ({ q: q.question, hits: q.count, change: "", positive: true }));
+  const sources = data.map((x) => {
+    const ext = x.source_type === "url" ? "URL" : (x.file_path ?? "").split(".").pop()?.toUpperCase() ?? "FILE";
+    return { id: x.id, name: x.title, type: ext, size: x.source_type === "url" ? "web page" : "-", chunks: x.chunk_count,
+      status: STATUS[x.status] ?? x.status, updated: formatDate(x.updated_at), icon: x.source_type === "url" ? "🌐" : "📄",
+      error: x.error_message };
+  });
+  const totalChunks = sources.reduce((n, x) => n + (x.chunks || 0), 0);
+
+  // Refresh every 5 seconds while something is still being processed.
+  const busy = data.some((x) => x.status === "pending" || x.status === "processing");
+  useEffect(() => {
+    if (!busy) return;
+    const t = setTimeout(() => void reload(), 5000);
+    return () => clearTimeout(t);
+  }, [busy, data, reload]);
+
+  const upload = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setMsg(null);
+    for (const f of Array.from(files)) {
+      const form = new FormData();
+      form.append("file", f);
+      form.append("title", f.name.replace(/\.[^.]+$/, ""));
+      try {
+        await api("/admin/rag/sources/file", { method: "POST", body: form });
+        setMsg(`✅ ${f.name} uploaded. Processing started.`);
+      } catch (e) { setMsg(`⚠️ ${f.name}: ${(e as Error).message}`); }
+    }
+    void reload();
+  };
+
+  const addUrl = async () => {
+    if (!url) return;
+    try {
+      await api("/admin/rag/sources/url", { method: "POST", json: { title: url.replace(/^https?:\/\//, "").slice(0, 60), url } });
+      setUrl(""); setMsg("✅ Link added. Processing started."); void reload();
+    } catch (e) { setMsg(`⚠️ ${(e as Error).message}`); }
+  };
+
+  const act = async (id: string, kind: "sync" | "delete") => {
+    try {
+      if (kind === "sync") await api(`/admin/rag/sources/${id}/reprocess`, { method: "POST" });
+      else await api(`/admin/rag/sources/${id}`, { method: "DELETE" });
+      void reload();
+    } catch (e) { setMsg(`⚠️ ${(e as Error).message}`); }
+  };
 
   return (
     <AdminLayout>
@@ -36,7 +76,7 @@ export default function RAGDataSources() {
           <h1 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "22px", color: "#0f172a", margin: 0 }}>
             RAG Data Sources
           </h1>
-          <button style={{
+          <button onClick={() => { data.forEach((x) => void act(x.id, "sync")); }} style={{
             padding: "10px 20px", background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
             color: "#fff", border: "none", borderRadius: "10px",
             fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px", cursor: "pointer",
@@ -46,14 +86,15 @@ export default function RAGDataSources() {
         <p style={{ fontSize: "13px", color: "#64748b", margin: "0 0 24px" }}>
           Manage knowledge base documents for AI retrieval-augmented generation.
         </p>
+        {msg && <div style={{ background: "#f8faff", border: "1px solid #bfdbfe", borderRadius: "10px", padding: "10px 14px", fontSize: "13px", color: "#334155", marginBottom: "16px" }}>{msg}</div>}
 
         {/* Stats */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "12px", marginBottom: "24px" }}>
           {[
             { label: "Total Documents", value: sources.length, icon: "📚", color: "#2563eb" },
-            { label: "Total Chunks", value: "5,146", icon: "🧩", color: "#7c3aed" },
-            { label: "RAG Hits Today", value: "18,340", icon: "🎯", color: "#059669" },
-            { label: "Avg Response Accuracy", value: "94.2%", icon: "✅", color: "#f59e0b" },
+            { label: "Total Chunks", value: totalChunks.toLocaleString(), icon: "🧩", color: "#7c3aed" },
+            { label: "Ready Sources", value: sources.filter((x) => x.status === "Indexed").length, icon: "🎯", color: "#059669" },
+            { label: "Failed Sources", value: sources.filter((x) => x.status === "Failed").length, icon: "✅", color: "#f59e0b" },
           ].map(s => (
             <div key={s.label} style={{
               background: "#fff", borderRadius: "12px",
@@ -72,7 +113,7 @@ export default function RAGDataSources() {
             <div
               onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
               onDragLeave={() => setDragging(false)}
-              onDrop={() => setDragging(false)}
+              onDrop={(e) => { e.preventDefault(); setDragging(false); void upload(e.dataTransfer.files); }}
               style={{
                 background: dragging ? "#eff6ff" : "#f8faff",
                 border: `2px dashed ${dragging ? "#2563eb" : "#bfdbfe"}`,
@@ -86,13 +127,21 @@ export default function RAGDataSources() {
                 Drop files to upload
               </div>
               <div style={{ fontSize: "13px", color: "#64748b", marginBottom: "14px" }}>
-                Supports PDF, CSV, Excel, JSON, TXT (max 50MB)
+                Supports PDF, Word (.docx), TXT, Markdown (max 20 MB)
               </div>
-              <button style={{
+              <input ref={fileRef} type="file" multiple accept=".pdf,.docx,.txt,.md" style={{ display: "none" }}
+                onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
+              <button onClick={() => fileRef.current?.click()} style={{
                 padding: "9px 20px", background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
                 color: "#fff", border: "none", borderRadius: "9px",
                 fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px", cursor: "pointer",
               }}>Choose Files</button>
+              <div style={{ display: "flex", gap: "8px", marginTop: "14px", justifyContent: "center" }}>
+                <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="or paste a website link (https://indus.edu.pk/...)"
+                  style={{ flex: 1, maxWidth: 380, padding: "8px 12px", border: "1px solid #bfdbfe", borderRadius: "8px", fontSize: "13px" }} />
+                <button onClick={addUrl} style={{ padding: "8px 14px", background: "#fff", border: "1px solid #2563eb",
+                  color: "#2563eb", borderRadius: "8px", fontSize: "13px", fontWeight: 600, cursor: "pointer" }}>Add Link</button>
+              </div>
             </div>
 
             {/* Table */}
@@ -129,12 +178,12 @@ export default function RAGDataSources() {
                         <td style={{ padding: "12px 14px", fontSize: "12px", fontWeight: 600, color: "#334155", borderBottom: i < sources.length - 1 ? "1px solid #f1f5f9" : "none" }}>{s.chunks || "—"}</td>
                         <td style={{ padding: "12px 14px", fontSize: "12px", color: "#64748b", borderBottom: i < sources.length - 1 ? "1px solid #f1f5f9" : "none" }}>{s.updated}</td>
                         <td style={{ padding: "12px 14px", borderBottom: i < sources.length - 1 ? "1px solid #f1f5f9" : "none" }}>
-                          <span style={{ background: ss.bg, color: ss.color, fontSize: "11.5px", fontWeight: 600, padding: "3px 10px", borderRadius: "20px" }}>{s.status}</span>
+                          <span title={s.error ?? ""} style={{ background: ss.bg, color: ss.color, fontSize: "11.5px", fontWeight: 600, padding: "3px 10px", borderRadius: "20px" }}>{s.status}</span>
                         </td>
                         <td style={{ padding: "12px 14px", borderBottom: i < sources.length - 1 ? "1px solid #f1f5f9" : "none" }}>
                           <div style={{ display: "flex", gap: "6px" }}>
-                            <button style={{ padding: "4px 9px", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "6px", color: "#2563eb", fontSize: "11px", cursor: "pointer" }}>Sync</button>
-                            <button style={{ padding: "4px 9px", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "6px", color: "#b91c1c", fontSize: "11px", cursor: "pointer" }}>Delete</button>
+                            <button onClick={() => act(s.id, "sync")} style={{ padding: "4px 9px", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "6px", color: "#2563eb", fontSize: "11px", cursor: "pointer" }}>Sync</button>
+                            <button onClick={() => act(s.id, "delete")} style={{ padding: "4px 9px", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "6px", color: "#b91c1c", fontSize: "11px", cursor: "pointer" }}>Delete</button>
                           </div>
                         </td>
                       </tr>
@@ -164,7 +213,7 @@ export default function RAGDataSources() {
                     <span style={{ fontSize: "12.5px", color: "#334155", lineHeight: 1.4, flex: 1 }}>{q.q}</span>
                   </div>
                   <div style={{ display: "flex", gap: "10px", paddingLeft: "30px" }}>
-                    <span style={{ fontSize: "11px", color: "#94a3b8" }}>{q.hits} hits</span>
+                    <span style={{ fontSize: "11px", color: "#94a3b8" }}>{q.hits} asks</span>
                     <span style={{ fontSize: "11px", color: q.positive ? "#22c55e" : "#ef4444", fontWeight: 600 }}>{q.change}</span>
                   </div>
                 </div>

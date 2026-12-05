@@ -1,5 +1,7 @@
 import { useState } from "react";
 import AdminLayout from "../../components/AdminLayout";
+import { useApi, formatDate } from "@/lib/useApi";
+import { api } from "@/lib/api";
 
 export default function AdminSettings() {
   const [emailNotif, setEmailNotif] = useState(true);
@@ -8,6 +10,18 @@ export default function AdminSettings() {
   const [aiEnabled, setAiEnabled] = useState(true);
   const [callEnabled, setCallEnabled] = useState(true);
   const [saved, setSaved] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteName, setInviteName] = useState("");
+  const [inviteMsg, setInviteMsg] = useState<string | null>(null);
+  const { data: admins, reload: reloadAdmins } = useApi<{ id: string; full_name: string | null; email: string; created_at: string }[]>("/admin/admins", []);
+
+  const invite = async () => {
+    setInviteMsg(null);
+    try {
+      const r = await api<{ message: string }>("/admin/invite", { method: "POST", json: { email: inviteEmail, full_name: inviteName || null } });
+      setInviteMsg(`✅ ${r.message}`); setInviteEmail(""); setInviteName(""); void reloadAdmins();
+    } catch (e) { setInviteMsg(`⚠️ ${(e as Error).message}`); }
+  };
 
   const save = () => {
     setSaved(true);
@@ -79,14 +93,33 @@ export default function AdminSettings() {
           >{saved ? "✓ Saved!" : "Save Changes"}</button>
         </div>
 
+        <div style={{ background: "#fff", borderRadius: "14px", border: "1px solid #e5eaf5", padding: "20px 24px", marginBottom: "16px", boxShadow: "0 2px 8px rgba(0,0,0,0.04)" }}>
+          <h3 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "15px", color: "#0f172a", margin: "0 0 12px" }}>🛡️ Admins</h3>
+          {admins.map((a) => (
+            <div key={a.id} style={{ fontSize: "13px", color: "#334155", padding: "4px 0" }}>
+              {a.full_name ?? a.email} · <span style={{ color: "#64748b" }}>{a.email}</span> · <span style={{ color: "#94a3b8" }}>since {formatDate(a.created_at)}</span>
+            </div>
+          ))}
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "12px" }}>
+            <input value={inviteName} onChange={(e) => setInviteName(e.target.value)} placeholder="Full name"
+              style={{ flex: 1, minWidth: 160, padding: "9px 12px", border: "1.5px solid #e2e8f0", borderRadius: "9px", fontSize: "13px" }} />
+            <input value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="new.admin@indus.edu.pk" type="email"
+              style={{ flex: 1, minWidth: 200, padding: "9px 12px", border: "1.5px solid #e2e8f0", borderRadius: "9px", fontSize: "13px" }} />
+            <button onClick={invite} disabled={!inviteEmail} style={{ padding: "9px 16px", background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
+              color: "#fff", border: "none", borderRadius: "9px", fontWeight: 600, fontSize: "13px", cursor: "pointer" }}>Invite Admin</button>
+          </div>
+          {inviteMsg && <div style={{ fontSize: "12.5px", color: "#334155", marginTop: "8px" }}>{inviteMsg}</div>}
+          <p style={{ fontSize: "11.5px", color: "#94a3b8", margin: "8px 0 0" }}>The new admin signs in with the "Admin Login" tab using a 6-digit code sent to their email.</p>
+        </div>
+
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
           <div>
             <Section title="🏫 Institution Profile">
               {[
-                { label: "Institution Name", placeholder: "University of Malaya", type: "text" },
-                { label: "Admin Email", placeholder: "admin@uniassist.edu.my", type: "email" },
-                { label: "Contact Phone", placeholder: "+60 3-7967 3246", type: "tel" },
-                { label: "Website URL", placeholder: "https://uniassist.edu.my", type: "url" },
+                { label: "Institution Name", placeholder: "Indus University, Karachi", type: "text" },
+                { label: "Admin Email", placeholder: "admissions@indus.edu.pk", type: "email" },
+                { label: "Contact Phone", placeholder: "+92 21 XXXX XXXX", type: "tel" },
+                { label: "Website URL", placeholder: "https://indus.edu.pk", type: "url" },
               ].map(f => (
                 <div key={f.label} style={{ marginBottom: "14px" }}>
                   <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "#475569", marginBottom: "5px" }}>{f.label}</label>
@@ -120,7 +153,7 @@ export default function AdminSettings() {
 
           <div>
             <Section title="🤖 AI & Automation">
-              <Field label="AI Chat Enabled" sub="Allow students to interact with UniAssist AI">
+              <Field label="AI Chat Enabled" sub="Allow students to interact with the AI assistant">
                 <Toggle value={aiEnabled} onChange={setAiEnabled} />
               </Field>
               <Field label="Automated Call Campaigns" sub="Enable AI-powered outbound call automation">

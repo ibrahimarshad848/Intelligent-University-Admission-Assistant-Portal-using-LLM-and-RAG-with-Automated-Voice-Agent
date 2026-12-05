@@ -1,24 +1,31 @@
 import { useNavigate } from "react-router-dom";
 import StudentNavbar from "../../components/StudentNavbar";
+import { useApi, formatDate } from "@/lib/useApi";
 
-const deadlines = [
-  { month: "Jan 2025", items: [
-    { title: "NUST NET-1 Registration", date: "Jan 15, 2025", daysLeft: -3, type: "Entry Test", color: "#ef4444", status: "Closed" },
-    { title: "COMSATS Spring Applications", date: "Jan 20, 2025", daysLeft: 2, type: "Application", color: "#f59e0b", status: "Closing Soon" },
-  ]},
-  { month: "Feb 2025", items: [
-    { title: "MDCAT Form Submission", date: "Feb 10, 2025", daysLeft: 23, type: "Medical", color: "#3b82f6", status: "Open" },
-    { title: "Engineering Entry Test (UET)", date: "Feb 28, 2025", daysLeft: 41, type: "Entry Test", color: "#3b82f6", status: "Open" },
-  ]},
-  { month: "Mar 2025", items: [
-    { title: "Spring Semester Admissions Close", date: "Mar 15, 2025", daysLeft: 56, type: "Application", color: "#8b5cf6", status: "Open" },
-    { title: "IBA Karachi Spring Intake", date: "Mar 22, 2025", daysLeft: 63, type: "Application", color: "#8b5cf6", status: "Open" },
-  ]},
-  { month: "Apr 2025", items: [
-    { title: "HEC Scholarship Applications Open", date: "Apr 5, 2025", daysLeft: 77, type: "Scholarship", color: "#059669", status: "Upcoming" },
-    { title: "LUMS Fall 2025 Deadline", date: "Apr 30, 2025", daysLeft: 102, type: "Application", color: "#059669", status: "Upcoming" },
-  ]},
-];
+type ApiDeadline = { id: string; title: string; event_date: string; description: string | null; program: { name: string } | null };
+
+function typeOf(title: string) {
+  const t = title.toLowerCase();
+  if (/test|exam|interview/.test(t)) return "Entry Test";
+  if (/scholar/.test(t)) return "Scholarship";
+  return "Application";
+}
+
+function groupByMonth(rows: ApiDeadline[]) {
+  const out: { month: string; items: { title: string; date: string; daysLeft: number; type: string; color: string; status: string }[] }[] = [];
+  for (const r of rows) {
+    const d = new Date(r.event_date);
+    const month = d.toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+    const daysLeft = Math.ceil((d.getTime() - Date.now()) / 86400000);
+    const status = daysLeft < 0 ? "Closed" : daysLeft <= 7 ? "Closing Soon" : daysLeft <= 60 ? "Open" : "Upcoming";
+    const color = daysLeft < 0 ? "#ef4444" : daysLeft <= 7 ? "#f59e0b" : daysLeft <= 60 ? "#3b82f6" : "#059669";
+    const title = r.program ? `${r.title} (${r.program.name})` : r.title;
+    let g = out.find((x) => x.month === month);
+    if (!g) { g = { month, items: [] }; out.push(g); }
+    g.items.push({ title, date: formatDate(r.event_date), daysLeft, type: typeOf(r.title), color, status });
+  }
+  return out;
+}
 
 const statusColor: Record<string, { bg: string; text: string }> = {
   "Closed": { bg: "#fee2e2", text: "#b91c1c" },
@@ -36,6 +43,8 @@ const typeIcon: Record<string, string> = {
 
 export default function AdmissionDeadlines() {
   const navigate = useNavigate();
+  const { data, loading, error } = useApi<ApiDeadline[]>("/deadlines?upcoming_only=false", []);
+  const deadlines = groupByMonth(data);
 
   return (
     <div style={{ minHeight: "100vh", background: "#f0f4ff", fontFamily: "'Inter', sans-serif" }}>
@@ -77,6 +86,11 @@ export default function AdmissionDeadlines() {
         </div>
 
         {/* Timeline */}
+        {deadlines.length === 0 && (
+          <p style={{ color: "#64748b", fontSize: "14px" }}>
+            {loading ? "Loading deadlines..." : error ? `⚠️ ${error}` : "No deadlines have been announced yet."}
+          </p>
+        )}
         {deadlines.map((month) => (
           <div key={month.month} style={{ marginBottom: "24px" }}>
             <h3 style={{
@@ -141,7 +155,7 @@ export default function AdmissionDeadlines() {
           border: "1px solid #bfdbfe", borderRadius: "12px",
           fontSize: "13px", color: "#1d4ed8",
         }}>
-          💡 Set reminders by clicking individual deadlines. All times are in PKT (Pakistan Standard Time).
+          💡 Dates are announced by the Indus University admissions office. All times are in PKT (Pakistan Standard Time).
         </div>
       </div>
     </div>

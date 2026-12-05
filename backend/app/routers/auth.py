@@ -5,7 +5,7 @@ from supabase import Client
 from ..auth import CurrentUser, get_current_user
 from ..config import get_settings
 from ..db import get_db, new_anon_client
-from ..schemas import LoginRequest, ProfileUpdate, StudentSignup
+from ..schemas import AdminOtpSend, AdminOtpVerify, LoginRequest, ProfileUpdate, StudentSignup
 
 router = APIRouter(prefix="/auth", tags=["Login & Signup"])
 
@@ -61,6 +61,35 @@ def login(body: LoginRequest):
         "expires_in": res.session.expires_in,
         "user_id": res.user.id,
     }
+
+
+@router.post("/admin/otp/send")
+def admin_send_otp(body: AdminOtpSend, db: Client = Depends(get_db)):
+    """Admins sign in with a 6-digit code sent to their email (no password)."""
+    email = body.email.lower()
+    is_admin = db.table("profiles").select("id").eq("email", email).eq("role", "admin").limit(1).execute().data
+    if is_admin:
+        try:
+            new_anon_client().auth.sign_in_with_otp({"email": email, "options": {"should_create_user": False}})
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(429 if "rate" in str(e).lower() else 400, f"Could not send the code: {e}")
+    # Same answer either way, so nobody can find out which emails are admins.
+    return {"message": "If this email belongs to an admin, a 6-digit code has been sent."}
+
+
+@router.post("/admin/otp/verify")
+def admin_verify_otp(body: AdminOtpVerify, db: Client = Depends(get_db)):
+    try:
+        res = new_anon_client().auth.verify_otp({"email": body.email.lower(), "token": body.code, "type": "email"})
+    except Exception:  # noqa: BLE001
+        raise HTTPException(401, "Wrong or expired code")
+    if not res.session or not res.user:
+        raise HTTPException(401, "Wrong or expired code")
+    prof = db.table("profiles").select("role").eq("id", res.user.id).limit(1).execute().data
+    if not prof or prof[0]["role"] != "admin":
+        raise HTTPException(403, "This account is not an admin")
+    return {"access_token": res.session.access_token, "refresh_token": res.session.refresh_token,
+            "expires_in": res.session.expires_in, "user_id": res.user.id}
 
 
 @router.post("/forgot-password")
