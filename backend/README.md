@@ -44,7 +44,7 @@ Tables aur security rules `../supabase/migrations/` mein hain aur Supabase proje
 | applications, uploaded_documents | Student ki applications aur files |
 | rag_sources, rag_chunks | AI ke liye Indus ka data aur uske vectors |
 | chat_history | AI chat |
-| call_logs | Calling agent (agla phase) |
+| call_logs | Calling agent ki calls, transcript aur summary |
 | ai_settings | AI ki hidayat (instructions) |
 
 Row Level Security har table par on hai: student sirf apna data dekh sakta hai, admin sab.
@@ -54,6 +54,7 @@ Row Level Security har table par on hai: student sirf apna data dekh sakta hai, 
 - **Login & Signup:** `POST /auth/signup/student`, `POST /auth/login`, `POST /auth/forgot-password`, `GET/PATCH /auth/me`
 - **Maloomat (sab ke liye):** `/programs`, `/programs/{id}`, `/fees`, `/scholarships`, `/deadlines`, `/required-documents`
 - **Student:** `/student/dashboard`, `/student/eligibility`, `/student/applications`, documents upload, `/student/chat`, `/student/chat/history`
+- **Automated Calls:** `POST /admin/calls/web-call` (demo web call), `/webhooks/retell` (call ka result). Setup: [../retell/README.md](../retell/README.md)
 - **Admin:** `/admin/dashboard`, students, applications (approve / reject), programs / fees / scholarships / deadlines / documents add-edit-delete, RAG files aur links, AI settings aur test, admin invite, call logs
 
 Login ke baad har request mein header bhejein: `Authorization: Bearer <access_token>`.
