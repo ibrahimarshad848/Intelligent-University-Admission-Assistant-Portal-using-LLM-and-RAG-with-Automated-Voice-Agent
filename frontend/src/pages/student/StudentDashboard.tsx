@@ -1,5 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import StudentNavbar from "../../components/StudentNavbar";
+import { useApi, formatDate, timeAgo } from "@/lib/useApi";
+import { getSession } from "@/lib/api";
 
 const cards = [
   {
@@ -28,40 +30,43 @@ const cards = [
   },
 ];
 
-const chatMessages = [
-  {
-    text: "السلام علیکم Hamza! 👋 میں آپ کا AI Admissions Assistant ہوں۔ یونی داخل، اپلیٹ، پروگرامز فیس، اسکالرشپس یا ضروری دستاویزات کے بارے میں پوچھیں — میں آپ کی مدد کے لیے حاضر ہوں!",
-    time: "Just now",
-  },
-];
-
 const suggestedQuestions = [
-  "Engineering entry test eligibility?",
-  "Medical admission process 2025?",
-  "Government scholarships for BS students?",
-  "How to calculate admission aggregate?",
+  "What is the fee for BS Computer Science?",
+  "Am I eligible for BBA?",
+  "Which scholarships are available?",
+  "What documents do I need for admission?",
 ];
 
-const latestNotices = [
-  { title: "Engineering Entry Test 2025 Registration Open", time: "2h ago", urgent: true },
-  { title: "Medical Admission Test Schedule Announced", time: "4h ago", urgent: true },
-  { title: "BS Admissions Portal Now Live", time: "1d ago", urgent: false },
-];
-
-const deadlines = [
-  { title: "Medical Admission Test Form", date: "Feb 10, 2025", daysLeft: 14, color: "#ef4444" },
-  { title: "Engineering Entry Test Registration", date: "Feb 28, 2025", daysLeft: 32, color: "#f59e0b" },
-  { title: "Spring Semester Admissions Close", date: "Mar 15, 2025", daysLeft: 47, color: "#3b82f6" },
-];
+type DashboardData = {
+  full_name: string | null;
+  applications: { id: string; status: string; created_at: string; program: { name: string } | null }[];
+  upcoming_deadlines: { id: string; title: string; event_date: string }[];
+};
 
 const trendingQ = [
-  "How is admission aggregate calculated?",
-  "How to apply for government scholarship 2025?",
-  "Which programs have the most job opportunities?",
+  "What is the minimum percentage for engineering programs?",
+  "When is the admission test?",
+  "Is there a hostel facility?",
 ];
 
 export default function StudentDashboard() {
   const navigate = useNavigate();
+  const { data } = useApi<DashboardData | null>("/student/dashboard", null);
+  const firstName = (data?.full_name ?? getSession()?.name ?? "Student").split(" ")[0];
+  const chatMessages = [{
+    text: `Assalam-o-Alaikum ${firstName}! 👋 I am your Indus University AI Admissions Assistant. Ask me about programs, fees, scholarships, deadlines or required documents.`,
+    time: "Just now",
+  }];
+  const latestNotices = (data?.applications ?? []).map((a) => ({
+    title: `${a.program?.name ?? "Application"}: ${a.status.replace("_", " ")}`,
+    time: timeAgo(a.created_at),
+    urgent: a.status === "rejected" || a.status === "pending",
+  }));
+  const deadlines = (data?.upcoming_deadlines ?? []).slice(0, 3).map((d) => {
+    const daysLeft = Math.max(0, Math.ceil((new Date(d.event_date).getTime() - Date.now()) / 86400000));
+    return { title: d.title, date: formatDate(d.event_date), daysLeft,
+             color: daysLeft <= 14 ? "#ef4444" : daysLeft <= 35 ? "#f59e0b" : "#3b82f6" };
+  });
 
   return (
     <div style={{ minHeight: "100vh", background: "#f0f4ff", fontFamily: "'Inter', sans-serif" }}>
@@ -97,7 +102,7 @@ export default function StudentDashboard() {
             fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "clamp(20px,3vw,28px)",
             color: "#fff", margin: "0 0 8px", letterSpacing: "-0.02em",
           }}>
-            Welcome Back, Hamza 👋
+            Welcome Back, {firstName} 👋
           </h1>
           <p style={{ color: "rgba(255,255,255,0.8)", fontSize: "14px", margin: "0 0 20px", maxWidth: 480 }}>
             Pakistan's AI-powered university admissions assistant. Explore programs, check eligibility, find scholarships — all in one place.
@@ -249,7 +254,7 @@ export default function StudentDashboard() {
                 {suggestedQuestions.map((q) => (
                   <button
                     key={q}
-                    onClick={() => navigate("/student/chat")}
+                    onClick={() => navigate("/student/chat", { state: { question: q } })}
                     style={{
                       background: "#eff6ff", border: "1px solid #bfdbfe",
                       borderRadius: "20px", padding: "4px 10px",
@@ -297,13 +302,18 @@ export default function StudentDashboard() {
             }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px" }}>
                 <h4 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px", color: "#1e293b", margin: 0 }}>
-                  🔔 Latest Admission Notices
+                  🔔 My Applications
                 </h4>
                 <span style={{
                   background: "#ef4444", color: "#fff",
                   borderRadius: "12px", padding: "1px 7px", fontSize: "11px", fontWeight: 700,
-                }}>3</span>
+                }}>{latestNotices.length}</span>
               </div>
+              {latestNotices.length === 0 && (
+                <div style={{ fontSize: "12.5px", color: "#94a3b8", padding: "6px 0" }}>
+                  No applications yet. Check your eligibility and apply.
+                </div>
+              )}
               {latestNotices.map((n) => (
                 <div key={n.title} style={{
                   display: "flex", gap: "8px", alignItems: "flex-start",
@@ -331,6 +341,7 @@ export default function StudentDashboard() {
               <h4 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px", color: "#1e293b", margin: "0 0 12px" }}>
                 ⏰ Important Deadlines
               </h4>
+              {deadlines.length === 0 && <div style={{ fontSize: "12.5px", color: "#94a3b8" }}>No upcoming deadlines.</div>}
               {deadlines.map((d) => (
                 <div key={d.title} style={{ marginBottom: "12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
@@ -362,7 +373,7 @@ export default function StudentDashboard() {
               {trendingQ.map((q, i) => (
                 <div
                   key={q}
-                  onClick={() => navigate("/student/chat")}
+                  onClick={() => navigate("/student/chat", { state: { question: q } })}
                   style={{
                     display: "flex", alignItems: "center", gap: "10px",
                     padding: "8px 0", borderBottom: i < trendingQ.length - 1 ? "1px solid #f1f5f9" : "none",

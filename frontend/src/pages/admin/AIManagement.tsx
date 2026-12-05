@@ -1,21 +1,41 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import AdminLayout from "../../components/AdminLayout";
+import { api } from "@/lib/api";
 
 export default function AIManagement() {
-  const [temp, setTemp] = useState(0.7);
-  const [maxTokens, setMaxTokens] = useState(2048);
-  const [model, setModel] = useState("gpt-4o-mini");
+  const [temp, setTemp] = useState(0.2);
+  const [maxTokens, setMaxTokens] = useState(5);
+  const [model, setModel] = useState("gemini");
+  const [prompt, setPrompt] = useState("");
+  const [saveMsg, setSaveMsg] = useState<string | null>(null);
   const [testInput, setTestInput] = useState("");
   const [testOutput, setTestOutput] = useState("");
   const [testing, setTesting] = useState(false);
 
-  const runTest = () => {
+  useEffect(() => {
+    api<{ system_prompt: string; temperature: number; top_k: number }>("/admin/ai-settings")
+      .then((x) => { setPrompt(x.system_prompt); setTemp(Number(x.temperature)); setMaxTokens(x.top_k); })
+      .catch((e) => setSaveMsg(`⚠️ ${(e as Error).message}`));
+  }, []);
+
+  const save = async () => {
+    try {
+      await api("/admin/ai-settings", { method: "PATCH", json: { system_prompt: prompt, temperature: temp, top_k: maxTokens } });
+      setSaveMsg("✅ Saved. New chats will use these settings.");
+    } catch (e) { setSaveMsg(`⚠️ ${(e as Error).message}`); }
+  };
+
+  const runTest = async () => {
     if (!testInput.trim()) return;
     setTesting(true);
-    setTimeout(() => {
-      setTestOutput(`[UniAssist AI Response]\n\nThank you for your query about "${testInput}".\n\nBased on the RAG knowledge base, here is the relevant information:\n\n• Entry requirements vary by program\n• Applications are open for 2025 intake\n• Contact admissions@uniassist.edu for specific inquiries\n\nIs there anything else I can help you with?`);
+    try {
+      const r = await api<{ answer: string; sources: { title: string }[] }>("/admin/ai-settings/test", { method: "POST", json: { question: testInput } });
+      setTestOutput(r.answer + (r.sources.length ? `\n\n📄 Sources: ${r.sources.map((x) => x.title).join(", ")}` : ""));
+    } catch (e) {
+      setTestOutput(`⚠️ ${(e as Error).message}`);
+    } finally {
       setTesting(false);
-    }, 1500);
+    }
   };
 
   return (
@@ -25,16 +45,16 @@ export default function AIManagement() {
           AI Chat / LLM Management
         </h1>
         <p style={{ fontSize: "13px", color: "#64748b", margin: "0 0 24px" }}>
-          Configure and monitor the UniAssist AI language model and RAG pipeline.
+          Configure the Indus University AI assistant (Gemini) and its RAG pipeline.
         </p>
 
         {/* Stats */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "12px", marginBottom: "24px" }}>
           {[
-            { label: "Total AI Queries", value: "24,816", icon: "💬", color: "#2563eb" },
-            { label: "Avg Response Time", value: "1.2s", icon: "⚡", color: "#059669" },
-            { label: "RAG Accuracy", value: "94.2%", icon: "🎯", color: "#7c3aed" },
-            { label: "Tokens Used Today", value: "2.4M", icon: "🔤", color: "#f59e0b" },
+            { label: "AI Model", value: "Gemini", icon: "💬", color: "#2563eb" },
+            { label: "Temperature", value: String(temp), icon: "⚡", color: "#059669" },
+            { label: "Chunks per Answer", value: String(maxTokens), icon: "🎯", color: "#7c3aed" },
+            { label: "Monthly Cost", value: "PKR 0", icon: "🔤", color: "#f59e0b" },
           ].map(s => (
             <div key={s.label} style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5eaf5", padding: "16px 20px" }}>
               <div style={{ fontSize: "22px", marginBottom: "6px" }}>{s.icon}</div>
@@ -65,11 +85,7 @@ export default function AIManagement() {
                   outline: "none", cursor: "pointer", fontFamily: "'Inter', sans-serif",
                 }}
               >
-                <option value="gpt-4o-mini">GPT-4o Mini (Fast · Economical)</option>
-                <option value="gpt-4o">GPT-4o (Powerful · Accurate)</option>
-                <option value="claude-3-haiku">Claude 3 Haiku (Fast)</option>
-                <option value="claude-3-sonnet">Claude 3 Sonnet (Balanced)</option>
-                <option value="llama-3.1-70b">Llama 3.1 70B (Open Source)</option>
+                <option value="gemini">Google Gemini (free tier, set in backend .env)</option>
               </select>
             </div>
 
@@ -90,11 +106,11 @@ export default function AIManagement() {
 
             <div style={{ marginBottom: "16px" }}>
               <label style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", fontWeight: 600, color: "#475569", marginBottom: "6px" }}>
-                <span>MAX TOKENS</span>
-                <span style={{ color: "#2563eb", fontFamily: "'Poppins', sans-serif" }}>{maxTokens.toLocaleString()}</span>
+                <span>CHUNKS PER ANSWER (TOP K)</span>
+                <span style={{ color: "#2563eb", fontFamily: "'Poppins', sans-serif" }}>{maxTokens}</span>
               </label>
               <input
-                type="range" min={256} max={8192} step={256} value={maxTokens}
+                type="range" min={1} max={20} step={1} value={maxTokens}
                 onChange={(e) => setMaxTokens(parseInt(e.target.value))}
                 style={{ width: "100%", accentColor: "#2563eb" }}
               />
@@ -105,7 +121,7 @@ export default function AIManagement() {
                 SYSTEM PROMPT
               </label>
               <textarea
-                defaultValue="You are UniAssist, an intelligent university admissions assistant. Help students with program information, eligibility, scholarships, and admission deadlines. Always be accurate, helpful, and professional. Use the RAG knowledge base to provide accurate, institution-specific answers."
+                value={prompt} onChange={(e) => setPrompt(e.target.value)}
                 rows={5}
                 style={{
                   width: "100%", padding: "10px 12px",
@@ -117,7 +133,8 @@ export default function AIManagement() {
               />
             </div>
 
-            <button style={{
+            {saveMsg && <div style={{ fontSize: "12.5px", color: "#334155", marginBottom: "10px" }}>{saveMsg}</div>}
+            <button onClick={save} style={{
               width: "100%", padding: "11px",
               background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
               color: "#fff", border: "none", borderRadius: "10px",

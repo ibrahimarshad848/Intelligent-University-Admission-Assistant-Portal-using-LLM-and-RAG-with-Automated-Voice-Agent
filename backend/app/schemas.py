@@ -78,6 +78,15 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class AdminOtpSend(BaseModel):
+    email: EmailStr
+
+
+class AdminOtpVerify(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^\d{6}$")
+
+
 class AdminInvite(BaseModel):
     email: EmailStr
     full_name: str | None = None

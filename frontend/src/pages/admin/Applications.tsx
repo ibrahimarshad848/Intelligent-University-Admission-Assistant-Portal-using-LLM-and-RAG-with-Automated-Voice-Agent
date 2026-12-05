@@ -1,16 +1,64 @@
 import { useState } from "react";
 import AdminLayout from "../../components/AdminLayout";
+import { useApi, formatDate } from "@/lib/useApi";
+import { api } from "@/lib/api";
 
-const apps = [
-  { id: "APP-2025-001", name: "Ahmed Ali Hassan", program: "Computer Science", date: "Jan 10, 2025", status: "Under Review", score: 87 },
-  { id: "APP-2025-002", name: "Priya Nair", program: "Electrical Engineering", date: "Jan 12, 2025", status: "Accepted", score: 92 },
-  { id: "APP-2025-003", name: "Chen Wei", program: "Business Administration", date: "Jan 14, 2025", status: "Pending", score: 74 },
-  { id: "APP-2025-004", name: "Fatimah Zahra", program: "Biomedical Engineering", date: "Jan 15, 2025", status: "Rejected", score: 55 },
-  { id: "APP-2025-005", name: "Omar Abdullah", program: "Artificial Intelligence", date: "Jan 16, 2025", status: "Accepted", score: 95 },
-  { id: "APP-2025-006", name: "Sarah Johnson", program: "Data Science", date: "Jan 17, 2025", status: "Under Review", score: 81 },
-  { id: "APP-2025-007", name: "Muhammad Raza", program: "Mechanical Engineering", date: "Jan 18, 2025", status: "Pending", score: 68 },
-  { id: "APP-2025-008", name: "Aisha Malik", program: "Psychology", date: "Jan 19, 2025", status: "Accepted", score: 89 },
-];
+type ApiApp = { id: string; status: string; admin_remarks: string | null; created_at: string;
+  student: { full_name: string | null; email: string; phone: string | null; cnic: string | null } | null;
+  program: { name: string; department: string } | null;
+  documents: { id: string; file_name: string }[] };
+
+const LABEL: Record<string, string> = { pending: "Pending", under_review: "Under Review", approved: "Accepted", rejected: "Rejected" };
+
+function ReviewPanel({ app, onClose, onSaved }: { app: ApiApp; onClose: () => void; onSaved: () => void }) {
+  const [remarks, setRemarks] = useState(app.admin_remarks ?? "");
+  const [msg, setMsg] = useState<string | null>(null);
+  const save = async (status: string) => {
+    try {
+      await api(`/admin/applications/${app.id}`, { method: "PATCH", json: { status, admin_remarks: remarks || null } });
+      onSaved();
+      onClose();
+    } catch (e) { setMsg((e as Error).message); }
+  };
+  const openDoc = async (id: string) => {
+    try {
+      const r = await api<{ url: string }>(`/admin/documents/${id}/link`);
+      window.open(r.url, "_blank", "noopener");
+    } catch (e) { setMsg((e as Error).message); }
+  };
+  const btn = (bg: string): React.CSSProperties => ({ padding: "8px 14px", border: "none", borderRadius: "8px", color: "#fff",
+    background: bg, fontSize: "13px", fontWeight: 600, cursor: "pointer" });
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.45)", display: "flex",
+      alignItems: "center", justifyContent: "center", zIndex: 50 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: "14px", padding: "24px", width: "min(520px, 92vw)",
+        fontFamily: "'Inter', sans-serif", boxShadow: "0 20px 60px rgba(0,0,0,0.25)" }}>
+        <h3 style={{ fontFamily: "'Poppins', sans-serif", margin: "0 0 4px", fontSize: "17px", color: "#0f172a" }}>
+          {app.student?.full_name ?? "Student"}
+        </h3>
+        <p style={{ margin: "0 0 14px", fontSize: "13px", color: "#64748b" }}>
+          {app.program?.name} · {app.student?.email} · {app.student?.phone} · CNIC {app.student?.cnic}
+        </p>
+        <div style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "6px" }}>Documents</div>
+        {app.documents.length === 0 && <div style={{ fontSize: "13px", color: "#94a3b8", marginBottom: "10px" }}>No documents uploaded yet.</div>}
+        {app.documents.map((d) => (
+          <button key={d.id} onClick={() => openDoc(d.id)} style={{ display: "block", background: "none", border: "none",
+            color: "#2563eb", cursor: "pointer", fontSize: "13px", padding: "2px 0" }}>📎 {d.file_name}</button>
+        ))}
+        <textarea value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Remarks for the student (optional)"
+          style={{ width: "100%", minHeight: "70px", margin: "12px 0", padding: "10px", borderRadius: "8px",
+            border: "1px solid #e2e8f0", fontSize: "13px", boxSizing: "border-box", fontFamily: "inherit" }} />
+        {msg && <div style={{ color: "#b91c1c", fontSize: "12.5px", marginBottom: "8px" }}>{msg}</div>}
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <button style={btn("#16a34a")} onClick={() => save("approved")}>Accept</button>
+          <button style={btn("#2563eb")} onClick={() => save("under_review")}>Under Review</button>
+          <button style={btn("#dc2626")} onClick={() => save("rejected")}>Reject</button>
+          <button style={{ ...btn("#e2e8f0"), color: "#334155" }} onClick={onClose}>Close</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const statusStyle: Record<string, { bg: string; color: string }> = {
   "Accepted": { bg: "#f0fdf4", color: "#15803d" },
@@ -22,6 +70,13 @@ const statusStyle: Record<string, { bg: string; color: string }> = {
 export default function Applications() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
+  const [reviewing, setReviewing] = useState<ApiApp | null>(null);
+  const { data, loading, error, reload } = useApi<ApiApp[]>("/admin/applications", []);
+  const apps = data.map((x) => ({
+    id: x.id.slice(0, 8).toUpperCase(), raw: x, name: x.student?.full_name ?? x.student?.email ?? "Student",
+    program: x.program?.name ?? "-", date: formatDate(x.created_at), status: LABEL[x.status] ?? x.status,
+    score: Math.min(100, x.documents.length * 25),
+  }));
 
   const filtered = apps.filter(a => {
     const matchSearch = !search || a.name.toLowerCase().includes(search.toLowerCase()) || a.program.toLowerCase().includes(search.toLowerCase());
@@ -36,8 +91,10 @@ export default function Applications() {
           Applications
         </h1>
         <p style={{ fontSize: "13px", color: "#64748b", margin: "0 0 24px" }}>
-          Manage and review all student admission applications.
+          Manage and review all student admission applications.{" "}
+          {loading ? "Loading..." : error ? `⚠️ ${error}` : ""}
         </p>
+        {reviewing && <ReviewPanel app={reviewing} onClose={() => setReviewing(null)} onSaved={() => void reload()} />}
 
         {/* Stats */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "12px", marginBottom: "24px" }}>
@@ -94,7 +151,7 @@ export default function Applications() {
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr style={{ background: "#f8faff" }}>
-                {["App ID", "Student Name", "Program", "Applied", "Score", "Status", "Action"].map(h => (
+                {["App ID", "Student Name", "Program", "Applied", "Documents", "Status", "Action"].map(h => (
                   <th key={h} style={{
                     padding: "12px 16px", textAlign: "left",
                     fontSize: "11px", fontWeight: 700, color: "#94a3b8",
@@ -123,7 +180,7 @@ export default function Applications() {
                         <div style={{ flex: 1, height: 5, background: "#f1f5f9", borderRadius: "3px", maxWidth: 60 }}>
                           <div style={{ width: `${a.score}%`, height: "100%", background: a.score >= 80 ? "#22c55e" : a.score >= 60 ? "#f59e0b" : "#ef4444", borderRadius: "3px" }} />
                         </div>
-                        <span style={{ fontSize: "12px", fontWeight: 600, color: "#334155" }}>{a.score}%</span>
+                        <span style={{ fontSize: "12px", fontWeight: 600, color: "#334155" }}>{a.raw.documents.length}</span>
                       </div>
                     </td>
                     <td style={{ padding: "12px 16px", borderBottom: i < filtered.length - 1 ? "1px solid #f1f5f9" : "none" }}>
@@ -134,7 +191,7 @@ export default function Applications() {
                       }}>{a.status}</span>
                     </td>
                     <td style={{ padding: "12px 16px", borderBottom: i < filtered.length - 1 ? "1px solid #f1f5f9" : "none" }}>
-                      <button style={{
+                      <button onClick={() => setReviewing(a.raw)} style={{
                         padding: "5px 12px", background: "#eff6ff",
                         border: "1px solid #bfdbfe", borderRadius: "6px",
                         color: "#2563eb", fontSize: "12px", fontWeight: 500,

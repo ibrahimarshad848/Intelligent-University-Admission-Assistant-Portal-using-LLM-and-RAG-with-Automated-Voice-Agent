@@ -1,34 +1,31 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import StudentNavbar from "../../components/StudentNavbar";
+import { useApi } from "@/lib/useApi";
 
-const programs = [
-  {
-    name: "Computer Science", level: "Undergraduate", icon: "💻",
-    tuition: 85000, hostel: 35000, semester: 12000, lab: 8000,
-    total: 140000,
-  },
-  {
-    name: "Electrical Engineering", level: "Undergraduate", icon: "⚡",
-    tuition: 90000, hostel: 35000, semester: 12000, lab: 10000,
-    total: 147000,
-  },
-  {
-    name: "Business Administration", level: "Graduate (MBA)", icon: "💼",
-    tuition: 120000, hostel: 35000, semester: 15000, lab: 0,
-    total: 170000,
-  },
-  {
-    name: "Artificial Intelligence", level: "Graduate", icon: "🤖",
-    tuition: 110000, hostel: 35000, semester: 15000, lab: 12000,
-    total: 172000,
-  },
-];
+type ApiFee = { id: string; academic_year: string; admission_fee: number; semester_fee: number; total_fee: number | null;
+  currency: string; notes: string | null; program: { id: string; name: string; department: string } | null };
 
 export default function FeeStructure() {
   const navigate = useNavigate();
   const [selected, setSelected] = useState(0);
-  const prog = programs[selected];
+  const { data, loading, error } = useApi<ApiFee[]>("/fees", []);
+  const programs = data.map((f) => ({
+    name: f.program?.name ?? "Program", level: `${f.program?.department ?? ""} · ${f.academic_year}`, icon: "🎓",
+    tuition: Number(f.semester_fee), hostel: Number(f.admission_fee), semester: Number(f.total_fee ?? 0), lab: 0,
+    total: Number(f.admission_fee) + Number(f.semester_fee),
+  }));
+  const prog = programs[selected] ?? programs[0];
+  if (!prog) {
+    return (
+      <div style={{ minHeight: "100vh", background: "#f0f4ff", fontFamily: "'Inter', sans-serif" }}>
+        <StudentNavbar />
+        <div style={{ maxWidth: 900, margin: "0 auto", padding: "48px 20px", color: "#64748b", fontSize: "14px" }}>
+          {loading ? "Loading fee structure..." : error ? `⚠️ ${error}` : "Fee structure has not been added yet. Please check back soon."}
+        </div>
+      </div>
+    );
+  }
 
   const fmt = (n: number) => n === 0 ? "N/A" : `PKR ${n.toLocaleString()}`;
 
@@ -75,10 +72,10 @@ export default function FeeStructure() {
         {/* Fee breakdown */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "20px" }}>
           {[
-            { label: "Tuition Fee", value: prog.tuition, icon: "🎓", color: "#2563eb", bg: "#eff6ff" },
-            { label: "Hostel Fee", value: prog.hostel, icon: "🏠", color: "#7c3aed", bg: "#f5f3ff" },
-            { label: "Semester Fee", value: prog.semester, icon: "📋", color: "#059669", bg: "#f0fdf4" },
-            { label: "Lab / Studio Fee", value: prog.lab, icon: "🔬", color: "#d97706", bg: "#fffbeb" },
+            { label: "Semester Fee", value: prog.tuition, icon: "🎓", color: "#2563eb", bg: "#eff6ff" },
+            { label: "Admission Fee (one time)", value: prog.hostel, icon: "🏠", color: "#7c3aed", bg: "#f5f3ff" },
+            { label: "Total Degree Fee", value: prog.semester, icon: "📋", color: "#059669", bg: "#f0fdf4" },
+            { label: "Other Charges", value: prog.lab, icon: "🔬", color: "#d97706", bg: "#fffbeb" },
           ].map((item) => (
             <div key={item.label} style={{
               background: "#fff", borderRadius: "14px",
@@ -113,7 +110,7 @@ export default function FeeStructure() {
         }}>
           <div>
             <div style={{ color: "rgba(255,255,255,0.8)", fontSize: "13px", fontWeight: 500, marginBottom: "4px" }}>
-              Estimated Total per Semester
+              First Semester Total (Admission + Semester)
             </div>
             <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "clamp(24px,4vw,34px)", color: "#fff" }}>
               PKR {prog.total.toLocaleString()}

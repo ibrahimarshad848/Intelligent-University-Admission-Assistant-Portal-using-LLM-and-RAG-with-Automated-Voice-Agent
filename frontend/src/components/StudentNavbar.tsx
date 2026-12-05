@@ -1,8 +1,11 @@
 import { useNavigate } from "react-router-dom";
 import logoSrc from "@/assets/logo.svg";
+import { clearSession, getSession } from "@/lib/api";
 
-export default function StudentNavbar({ userName = "Hamza" }: { userName?: string }) {
+export default function StudentNavbar({ userName }: { userName?: string }) {
   const navigate = useNavigate();
+  const session = getSession();
+  userName = userName ?? session?.name?.split(" ")[0] ?? "Guest";
   const initials = userName.slice(0, 2).toUpperCase();
 
   return (
@@ -57,7 +60,7 @@ export default function StudentNavbar({ userName = "Hamza" }: { userName?: strin
         </div>
 
         <button
-          onClick={() => navigate("/")}
+          onClick={() => { clearSession(); navigate("/"); }}
           style={{
             display: "flex", alignItems: "center", gap: "5px",
             background: "none", border: "1px solid #e2e8f0", borderRadius: "8px",

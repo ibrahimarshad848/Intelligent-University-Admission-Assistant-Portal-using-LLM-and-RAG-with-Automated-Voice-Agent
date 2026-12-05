@@ -1,37 +1,12 @@
 import { useNavigate } from "react-router-dom";
 import AdminLayout from "../../components/AdminLayout";
+import { useApi } from "@/lib/useApi";
 
-const stats = [
-  { label: "Total Queries", value: "24,816", change: "+12.4%", icon: "🔍", color: "#2563eb" },
-  { label: "Automated Emails", value: "3,492", change: "+8.1%", icon: "✉️", color: "#7c3aed" },
-  { label: "Automated Calls", value: "1,187", change: "+5.3%", icon: "📞", color: "#059669" },
-  { label: "RAG Hits", value: "18,340", change: "+19.7%", icon: "📈", color: "#f59e0b" },
-];
-
-const logs = [
-  { id: "UA-001", type: "Email", recipient: "ahmed.ali@um...", subject: "Applicatio..." },
-  { id: "UA-002", type: "Call", recipient: "+60 12-345 6789", subject: "Interview..." },
-  { id: "UA-003", type: "Email", recipient: "priya.nair@gma...", subject: "Document..." },
-  { id: "UA-004", type: "Call", recipient: "+60 11-987 6543", subject: "Offer Lett..." },
-  { id: "UA-005", type: "Email", recipient: "chen.wei@stud...", subject: "Scholarsh..." },
-  { id: "UA-006", type: "Call", recipient: "+60 16-222 3344", subject: "Enrollmen..." },
-  { id: "UA-007", type: "Email", recipient: "fatimah.z@outi...", subject: "Campus C..." },
-];
-
-const trendingQ = [
-  { q: "What are the entry requirements for...", hits: "842 hits", change: "+14%" },
-  { q: "When is the application deadline for 2025 intake?", hits: "731 hits", change: "+9%" },
-  { q: "How do I upload my supporting documents?", hits: "619 hits", change: "+22%" },
-  { q: "What scholarships are available for internation...", hits: "507 hits", change: "+6%" },
-  { q: "Can I transfer credits from another institution?", hits: "388 hits", change: "-3%" },
-];
-
-const notifications = [
-  { msg: "3 automated calls failed — retry queue pending", time: "2 min ago", type: "error" },
-  { msg: "RAG knowledge base sync scheduled in 30 minutes", time: "18 min ago", type: "warning" },
-  { msg: "142 new applicant records ingested from portal", time: "1 hr ago", type: "info" },
-  { msg: "Email batch #47 delivered successfully (500/500)", time: "3 hr ago", type: "success" },
-];
+type Dash = { students: number; applications: number; pending: number; under_review: number; approved: number;
+  rejected: number; programs: number; rag_sources_ready: number; calls: number };
+type CallLog = { id: string; status: string; purpose: string | null; created_at: string;
+  student: { full_name: string | null; phone: string | null } | null };
+type TopQ = { question: string; count: number };
 
 const notifColor: Record<string, { bg: string; border: string; dot: string }> = {
   error: { bg: "#fef2f2", border: "#fecaca", dot: "#ef4444" },
@@ -42,6 +17,27 @@ const notifColor: Record<string, { bg: string; border: string; dot: string }> = 
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
+  const { data: d } = useApi<Dash | null>("/admin/dashboard", null);
+  const { data: calls } = useApi<CallLog[]>("/admin/call-logs", []);
+  const { data: topQ } = useApi<TopQ[]>("/admin/top-questions", []);
+  const n = (x: number | undefined) => (x ?? 0).toLocaleString();
+  const stats = [
+    { label: "Students", value: n(d?.students), change: `${n(d?.programs)} programs`, icon: "🎓", color: "#2563eb" },
+    { label: "Applications", value: n(d?.applications), change: `${n(d?.pending)} pending`, icon: "📄", color: "#7c3aed" },
+    { label: "Automated Calls", value: n(d?.calls), change: "demo agent", icon: "📞", color: "#059669" },
+    { label: "RAG Sources Ready", value: n(d?.rag_sources_ready), change: "knowledge base", icon: "📈", color: "#f59e0b" },
+  ];
+  const logs = calls.slice(0, 7).map((c) => ({
+    id: c.id.slice(0, 6).toUpperCase(), type: "Call",
+    recipient: c.student?.full_name ?? c.student?.phone ?? "Student", subject: `${(c.purpose ?? "call").replace("_", " ")} · ${c.status}`,
+  }));
+  const trendingQ = topQ.map((q) => ({ q: q.question, hits: `${q.count} asks`, change: "" }));
+  const notifications = [
+    d && d.pending > 0 ? { msg: `${d.pending} applications waiting for review`, time: "now", type: "warning" } : null,
+    d && d.rag_sources_ready === 0 ? { msg: "No RAG data uploaded yet: the AI chat cannot answer questions", time: "now", type: "error" } : null,
+    d && d.programs === 0 ? { msg: "No programs added yet: add programs so students can check eligibility", time: "now", type: "error" } : null,
+    d ? { msg: `${n(d.approved)} approved · ${n(d.rejected)} rejected · ${n(d.under_review)} under review`, time: "today", type: "info" } : null,
+  ].filter(Boolean) as { msg: string; time: string; type: string }[];
 
   return (
     <AdminLayout>
@@ -53,7 +49,7 @@ export default function AdminDashboard() {
               Admin Dashboard
             </h1>
             <p style={{ fontSize: "13px", color: "#64748b", margin: 0 }}>
-              Wednesday, 15 July 2025 · University of Malaya AI Admissions System
+              {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · Indus University AI Admissions System
             </p>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>

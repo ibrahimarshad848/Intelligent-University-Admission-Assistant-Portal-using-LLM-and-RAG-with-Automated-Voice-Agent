@@ -1,23 +1,39 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import StudentNavbar from "../../components/StudentNavbar";
+import { useApi } from "@/lib/useApi";
 
-const allPrograms = [
-  { name: "Computer Science", dept: "Computer Science", level: "Undergraduate", degree: "B.Sc.", duration: "4 Years", credits: "120 cr", prereq: "High school diploma, Math & Physics", tags: ["STEM", "High Demand", "Co-op Available"], icon: "💻" },
-  { name: "Data Science", dept: "Computer Science", level: "Graduate", degree: "M.Sc.", duration: "2 Years", credits: "60 cr", prereq: "B.Sc. in STEM, Statistics, or related field", tags: ["STEM", "Research Track", "Industry Track"], icon: "📊" },
-  { name: "Electrical Engineering", dept: "Engineering", level: "Undergraduate", degree: "B.Eng.", duration: "4 Years", credits: "132 cr", prereq: "High school diploma, Physics & Advanced Math", tags: ["STEM", "CEAB Accredited", "Co-op Available"], icon: "⚡" },
-  { name: "Business Administration", dept: "Business", level: "Graduate", degree: "MBA", duration: "2 Years", credits: "60 cr", prereq: "Bachelor's degree + 2 years work experience", tags: ["Leadership", "Case-Based", "Global Exchange"], icon: "💼" },
-  { name: "Biomedical Engineering", dept: "Engineering", level: "Undergraduate", degree: "B.Eng.", duration: "4 Years", credits: "130 cr", prereq: "High school diploma, Biology, Chemistry & Math", tags: ["STEM", "Interdisciplinary", "Research Labs"], icon: "🔬" },
-  { name: "Molecular Biology", dept: "Sciences", level: "Undergraduate", degree: "B.Sc.", duration: "4 Years", credits: "120 cr", prereq: "High school Biology & Chemistry", tags: ["Research Focus", "Lab Intensive", "Honours Option"], icon: "🧬" },
-  { name: "Psychology", dept: "Humanities", level: "Undergraduate", degree: "B.A.", duration: "4 Years", credits: "120 cr", prereq: "High school diploma", tags: ["Research Methods", "Clinical Stream", "Flexible Minor"], icon: "🧠" },
-  { name: "Public Health", dept: "Medicine", level: "Graduate", degree: "M.P.H.", duration: "2 Years", credits: "45 cr", prereq: "Bachelor's degree in any field, health experience preferred", tags: ["Policy Track", "Epidemiology", "Practicum"], icon: "🏥" },
-  { name: "Juris Doctor", dept: "Law", level: "Doctoral", degree: "J.D.", duration: "3 Years", credits: "90 cr", prereq: "Bachelor's degree, LSAT score, references", tags: ["Bar Prep", "Moot Court", "Clinics"], icon: "⚖️" },
-  { name: "Mechanical Engineering", dept: "Engineering", level: "Undergraduate", degree: "B.Eng.", duration: "4 Years", credits: "128 cr", prereq: "High school diploma, Physics & Advanced Math", tags: ["STEM", "CEAB Accredited", "Design-Focused"], icon: "⚙️" },
-  { name: "Artificial Intelligence", dept: "Computer Science", level: "Graduate", degree: "M.Sc.", duration: "2 Years", credits: "60 cr", prereq: "B.Sc. CS or Math, strong programming skills", tags: ["Research Intensive", "STEM", "GPU Cluster Access"], icon: "🤖" },
-  { name: "Finance", dept: "Business", level: "Graduate", degree: "M.Fin.", duration: "1 Year", credits: "45 cr", prereq: "Bachelor's degree, quantitative background preferred", tags: ["CFA Prep", "Quant Track", "Bloomberg Lab"], icon: "💹" },
-];
+type ApiProgram = { id: string; name: string; code: string | null; department: string; degree_level: string;
+  duration_years: number | null; min_percentage: number; allowed_groups: string[]; required_subjects: string[];
+  seats: number | null; description: string | null };
 
-const depts = ["All", "Engineering", "Computer Science", "Business", "Sciences", "Humanities", "Medicine", "Law"];
+const GROUP_LABEL: Record<string, string> = { pre_engineering: "Pre-Engineering", pre_medical: "Pre-Medical", ics: "ICS",
+  commerce: "Commerce", humanities: "Humanities", other: "Other" };
+
+function iconFor(dept: string, name: string) {
+  const t = `${dept} ${name}`.toLowerCase();
+  if (/comput|software|data|ai|artificial/.test(t)) return "💻";
+  if (/electr/.test(t)) return "⚡";
+  if (/mechan|civil|engineer/.test(t)) return "⚙️";
+  if (/business|bba|account|finance|commerce/.test(t)) return "💼";
+  if (/media|design|art/.test(t)) return "🎨";
+  if (/health|medic|pharm|bio/.test(t)) return "🏥";
+  return "🎓";
+}
+
+function toCard(p: ApiProgram) {
+  const level = p.degree_level.charAt(0).toUpperCase() + p.degree_level.slice(1);
+  const groups = p.allowed_groups.map((g) => GROUP_LABEL[g] ?? g);
+  return {
+    id: p.id, name: p.name, dept: p.department, level, degree: p.code ?? "",
+    duration: p.duration_years ? `${p.duration_years} Years` : "",
+    credits: `Min ${Number(p.min_percentage)}%`,
+    prereq: [groups.length ? `Inter: ${groups.join(" / ")}` : "Intermediate (any group)", ...p.required_subjects].join(", "),
+    tags: [p.seats ? `${p.seats} seats` : null, ...groups].filter(Boolean) as string[],
+    icon: iconFor(p.department, p.name),
+  };
+}
+
 const levels = ["All Levels", "Undergraduate", "Graduate", "Doctoral"];
 
 const levelColor: Record<string, { bg: string; color: string }> = {
@@ -31,6 +47,9 @@ export default function ExplorePrograms() {
   const [search, setSearch] = useState("");
   const [dept, setDept] = useState("All");
   const [level, setLevel] = useState("All Levels");
+  const { data, loading, error } = useApi<ApiProgram[]>("/programs", []);
+  const allPrograms = data.map(toCard);
+  const depts = ["All", ...Array.from(new Set(allPrograms.map((p) => p.dept))).sort()];
 
   const filtered = allPrograms.filter(p => {
     const matchSearch = !search || p.name.toLowerCase().includes(search.toLowerCase()) || p.dept.toLowerCase().includes(search.toLowerCase());
@@ -116,7 +135,9 @@ export default function ExplorePrograms() {
           ))}
         </div>
 
-        <p style={{ fontSize: "13px", color: "#64748b", margin: "0 0 16px" }}>Showing {filtered.length} programs</p>
+        <p style={{ fontSize: "13px", color: "#64748b", margin: "0 0 16px" }}>
+          {loading ? "Loading programs..." : error ? `⚠️ ${error}` : filtered.length === 0 ? "No programs found. The admin has not added programs yet." : `Showing ${filtered.length} programs`}
+        </p>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "16px" }}>
           {filtered.map((prog) => {

@@ -1,51 +1,30 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import StudentNavbar from "../../components/StudentNavbar";
+import { useApi } from "@/lib/useApi";
 
-const scholarships = [
-  {
-    id: 1, name: "Al-Faisal Excellence Award", org: "King Faisal Foundation",
-    type: "Merit", match: 96, amount: "$18,000/yr", level: "Undergraduate",
-    coverage: 100, coverageLabel: "Full Tuition", gpa: "GPA 3.7+",
-    major: "STEM Major", tags: ["MERIT", "Urgent"],
-    deadline: "Aug 15, 2025", applicants: 342, urgent: true, urgent2: false,
-  },
-  {
-    id: 2, name: "Zakat Education Fund", org: "Islamic Society Foundation",
-    type: "Need-Based", match: 88, amount: "$12,000/yr", level: "All Levels",
-    coverage: 80, coverageLabel: "Partial + Stipend", gpa: "Financial Need",
-    major: "Muslim Student", tags: ["NEED-BASED", "Closing Soon"],
-    deadline: "Sep 1, 2025", applicants: 520, urgent: false, urgent2: true,
-  },
-  {
-    id: 3, name: "Global Tech Leaders Grant", org: "MENA Tech Alliance",
-    type: "STEM", match: 91, amount: "$22,000/yr", level: "Graduate",
-    coverage: 75, coverageLabel: "Tuition + Housing", gpa: "Engineering/CS",
-    major: "GPA 3.5+", tags: ["STEM", "Open"],
-    deadline: "Oct 20, 2025", applicants: 287, urgent: false, urgent2: false,
-  },
-  {
-    id: 4, name: "Fatima Al-Fihri Scholars", org: "OIC Education Bureau",
-    type: "Research", match: 78, amount: "$25,000/yr", level: "Postgraduate",
-    coverage: 90, coverageLabel: "Full Coverage", gpa: "Research Focus",
-    major: "GPA 3.8+", tags: ["RESEARCH", "Urgent"],
-    deadline: "Aug 31, 2025", applicants: 196, urgent: true, urgent2: false,
-  },
-  {
-    id: 5, name: "Khalid Community Leadership", org: "Arab-American Foundation",
-    type: "Leadership", match: 83, amount: "$8,000/yr", level: "All Levels",
-    coverage: 60, coverageLabel: "Partial Tuition", gpa: "Community Service",
-    major: "Leadership Role", tags: ["LEADERSHIP", "Open"],
-    deadline: "Nov 15, 2025", applicants: 418, urgent: false, urgent2: false,
-  },
-  {
-    id: 6, name: "Ibn Battuta Global Study", org: "International Education Fund",
-    type: "International", match: 72, amount: "$30,000/yr", level: "Undergraduate",
-    coverage: 100, coverageLabel: "Full + Travel", gpa: "Study Abroad",
-    major: "Language Skills", tags: ["INTERNATIONAL", "Closing Soon"],
-    deadline: "Sep 30, 2025", applicants: 203, urgent: false, urgent2: true,
-  },
-];
+type ApiScholarship = { id: string; name: string; criteria: string; amount: number | null;
+  coverage_percentage: number | null; description: string | null };
+
+function typeOf(x: ApiScholarship) {
+  const t = `${x.name} ${x.criteria}`.toLowerCase();
+  if (/need|financ|zakat/.test(t)) return "Need-Based";
+  if (/sport/.test(t)) return "Leadership";
+  if (/merit|percent|marks|position|topper/.test(t)) return "Merit";
+  return "Merit";
+}
+
+function toCard(x: ApiScholarship) {
+  const type = typeOf(x);
+  const coverage = Number(x.coverage_percentage ?? 0);
+  return {
+    id: x.id, name: x.name, org: "Indus University", type, match: coverage, level: "Undergraduate",
+    amount: x.amount ? `PKR ${Number(x.amount).toLocaleString("en-PK")}` : coverage ? `${coverage}% fee waiver` : "See criteria",
+    coverage, coverageLabel: coverage ? `${coverage}% of tuition` : "Varies",
+    gpa: x.criteria, major: x.description ?? "", tags: [type.toUpperCase(), "Open"],
+    deadline: "See deadlines", applicants: 0, urgent: false, urgent2: false,
+  };
+}
 
 const filters = ["All", "Merit", "Need-Based", "STEM", "Research", "Leadership", "International"];
 
@@ -64,6 +43,9 @@ const tagColor: Record<string, { bg: string; text: string }> = {
 export default function Scholarships() {
   const navigate = useNavigate();
   const [activeFilter, setActiveFilter] = useState("All");
+  const { data, loading, error } = useApi<ApiScholarship[]>("/scholarships", []);
+  const scholarships = data.map(toCard);
+  const fullCount = scholarships.filter((x) => x.coverage >= 100).length;
 
   const filtered = scholarships.filter(s =>
     activeFilter === "All" || s.type === activeFilter
@@ -84,16 +66,16 @@ export default function Scholarships() {
           Scholarship <span style={{ color: "#2563eb" }}>Programme</span>
         </h1>
         <p style={{ color: "#64748b", fontSize: "14px", margin: "0 0 24px" }}>
-          Discover and apply to scholarships tailored to your academic profile.
+          Scholarships and fee waivers offered by Indus University.
         </p>
 
         {/* Stats */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "12px", marginBottom: "28px" }}>
           {[
-            { label: "Available Scholarships", value: "248", sub: "↑ +12 this week", icon: "🏆", color: "#2563eb" },
-            { label: "Matched to Profile", value: "37", sub: "86% match rate", icon: "🎯", color: "#7c3aed" },
-            { label: "Total Funding Available", value: "$4.2M", sub: "↑ Across all programs", icon: "💰", color: "#059669" },
-            { label: "Deadlines This Month", value: "14", sub: "↓ 3 closing soon", icon: "⏰", color: "#f59e0b" },
+            { label: "Available Scholarships", value: String(scholarships.length), sub: "At Indus University", icon: "🏆", color: "#2563eb" },
+            { label: "Merit Scholarships", value: String(scholarships.filter((x) => x.type === "Merit").length), sub: "Based on marks", icon: "🎯", color: "#7c3aed" },
+            { label: "Full Fee Waivers", value: String(fullCount), sub: "100% tuition covered", icon: "💰", color: "#059669" },
+            { label: "Need-Based", value: String(scholarships.filter((x) => x.type === "Need-Based").length), sub: "For financial need", icon: "⏰", color: "#f59e0b" },
           ].map(s => (
             <div key={s.label} style={{
               background: "#fff", borderRadius: "12px",
@@ -117,7 +99,7 @@ export default function Scholarships() {
               <h3 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "16px", color: "#1e293b", margin: 0 }}>
                 Available Scholarships
               </h3>
-              <span style={{ fontSize: "12px", color: "#64748b" }}>{filtered.length} scholarships found</span>
+              <span style={{ fontSize: "12px", color: "#64748b" }}>{loading ? "Loading..." : error ? `⚠️ ${error}` : `${filtered.length} scholarships found`}</span>
             </div>
 
             {/* Filter tabs */}
@@ -168,7 +150,7 @@ export default function Scholarships() {
                       background: "#eff6ff", color: "#2563eb",
                       fontSize: "11px", fontWeight: 700,
                       padding: "2px 8px", borderRadius: "10px",
-                    }}>{s.match}% match</span>
+                    }}>{s.match ? `${s.match}% waiver` : "Open"}</span>
                   </div>
 
                   <h4 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "14px", color: "#1e293b", margin: "0 0 3px" }}>
@@ -199,7 +181,7 @@ export default function Scholarships() {
 
                   <div style={{ fontSize: "11.5px", color: "#64748b", marginBottom: "12px" }}>
                     <div>📌 Eligibility: {s.gpa} · {s.major}</div>
-                    <div>🗓️ Deadline: {s.deadline} · {s.applicants} applicants</div>
+                    <div>🗓️ Deadline: {s.deadline}</div>
                   </div>
 
                   <div style={{ display: "flex", gap: "8px" }}>

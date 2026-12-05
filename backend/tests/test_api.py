@@ -111,3 +111,22 @@ def test_signup_rejects_bad_cnic():
 def test_public_programs():
     c, _ = client_as(None, {"programs": PROGRAMS})
     assert c.get("/programs?q=computer").json()[0]["name"] == "BS Computer Science"
+
+
+def test_top_questions():
+    rows = [{"content": "Fee for BBA?"}, {"content": "fee for bba"}, {"content": "Hostel?"}]
+    c, _ = client_as("admin", {"chat_history": rows})
+    r = c.get("/admin/top-questions")
+    assert r.status_code == 200
+    assert r.json()[0] == {"question": "Fee for BBA?", "count": 2}
+
+
+def test_admin_otp_rejects_bad_code():
+    c, _ = client_as(None)
+    assert c.post("/auth/admin/otp/verify", json={"email": "a@b.co", "code": "12ab"}).status_code == 422
+
+
+def test_admin_otp_send_hides_non_admins():
+    c, _ = client_as(None, {"profiles": []})
+    r = c.post("/auth/admin/otp/send", json={"email": "someone@example.com"})
+    assert r.status_code == 200 and "If this email" in r.json()["message"]

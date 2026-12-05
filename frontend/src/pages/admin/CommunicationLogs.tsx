@@ -1,16 +1,10 @@
 import { useState } from "react";
 import AdminLayout from "../../components/AdminLayout";
+import { useApi, formatDate } from "@/lib/useApi";
 
-const logs = [
-  { id: "UA-001", type: "Email", recipient: "ahmed.ali@university.edu", subject: "Application Confirmation", date: "Jul 15, 2025 10:24 AM", status: "Delivered" },
-  { id: "UA-002", type: "Call", recipient: "+60 12-345 6789", subject: "Interview Invitation", date: "Jul 15, 2025 10:30 AM", status: "Answered" },
-  { id: "UA-003", type: "Email", recipient: "priya.nair@gmail.com", subject: "Document Request", date: "Jul 15, 2025 11:05 AM", status: "Delivered" },
-  { id: "UA-004", type: "Call", recipient: "+60 11-987 6543", subject: "Offer Letter Notification", date: "Jul 15, 2025 11:22 AM", status: "No Answer" },
-  { id: "UA-005", type: "SMS", recipient: "+60 16-555 4321", subject: "Deadline Reminder", date: "Jul 15, 2025 12:00 PM", status: "Sent" },
-  { id: "UA-006", type: "WhatsApp", recipient: "+60 17-333 8888", subject: "Enrollment Confirmation", date: "Jul 15, 2025 12:45 PM", status: "Read" },
-  { id: "UA-007", type: "Email", recipient: "chen.wei@student.edu", subject: "Scholarship Update", date: "Jul 15, 2025 1:10 PM", status: "Delivered" },
-  { id: "UA-008", type: "Call", recipient: "+60 16-222 3344", subject: "Campus Visit Invitation", date: "Jul 15, 2025 2:00 PM", status: "Failed" },
-];
+type CallLog = { id: string; status: string; purpose: string | null; summary: string | null; created_at: string;
+  student: { full_name: string | null; phone: string | null } | null };
+const STATUS: Record<string, string> = { completed: "Answered", failed: "Failed", in_progress: "Sent", queued: "No Answer" };
 
 const typeIcon: Record<string, string> = { Email: "✉️", Call: "📞", SMS: "💬", WhatsApp: "🟢" };
 const statusStyle: Record<string, { bg: string; color: string }> = {
@@ -24,6 +18,14 @@ const statusStyle: Record<string, { bg: string; color: string }> = {
 
 export default function CommunicationLogs() {
   const [typeFilter, setTypeFilter] = useState("All");
+  const { data, loading, error } = useApi<CallLog[]>("/admin/call-logs", []);
+  const logs = data.map((c) => ({
+    id: c.id.slice(0, 6).toUpperCase(), type: "Call",
+    recipient: `${c.student?.full_name ?? "Student"} (${c.student?.phone ?? "web call"})`,
+    subject: c.summary ?? (c.purpose ?? "call").replace("_", " "),
+    date: `${formatDate(c.created_at)} ${new Date(c.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+    status: STATUS[c.status] ?? c.status,
+  }));
 
   const filtered = logs.filter(l => typeFilter === "All" || l.type === typeFilter);
 
@@ -40,10 +42,10 @@ export default function CommunicationLogs() {
         {/* Stats */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "12px", marginBottom: "24px" }}>
           {[
-            { label: "Total Sent", value: "4,679", icon: "📤", color: "#2563eb" },
-            { label: "Delivered", value: "4,521", icon: "✅", color: "#059669" },
-            { label: "Failed", value: "47", icon: "❌", color: "#ef4444" },
-            { label: "Pending", value: "111", icon: "⏳", color: "#f59e0b" },
+            { label: "Total Calls", value: String(logs.length), icon: "📤", color: "#2563eb" },
+            { label: "Completed", value: String(logs.filter((l) => l.status === "Answered").length), icon: "✅", color: "#059669" },
+            { label: "Failed", value: String(logs.filter((l) => l.status === "Failed").length), icon: "❌", color: "#ef4444" },
+            { label: "In Progress / Queued", value: String(logs.filter((l) => l.status === "Sent" || l.status === "No Answer").length), icon: "⏳", color: "#f59e0b" },
           ].map(s => (
             <div key={s.label} style={{
               background: "#fff", borderRadius: "12px",
@@ -64,7 +66,7 @@ export default function CommunicationLogs() {
             fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px", cursor: "pointer",
           }}>+ Compose Message</button>
           <div style={{ flex: 1 }} />
-          {["All", "Email", "Call", "SMS", "WhatsApp"].map(f => (
+          {["All", "Call"].map(f => (
             <button key={f} onClick={() => setTypeFilter(f)} style={{
               padding: "7px 14px", borderRadius: "8px",
               border: "1.5px solid",
@@ -91,6 +93,11 @@ export default function CommunicationLogs() {
               </tr>
             </thead>
             <tbody>
+              {filtered.length === 0 && (
+                <tr><td colSpan={6} style={{ padding: "16px", fontSize: "13px", color: "#94a3b8" }}>
+                  {loading ? "Loading..." : error ? `⚠️ ${error}` : "No calls yet. Start one from Automated Calls."}
+                </td></tr>
+              )}
               {filtered.map((l, i) => {
                 const ss = statusStyle[l.status] || { bg: "#f8faff", color: "#475569" };
                 return (

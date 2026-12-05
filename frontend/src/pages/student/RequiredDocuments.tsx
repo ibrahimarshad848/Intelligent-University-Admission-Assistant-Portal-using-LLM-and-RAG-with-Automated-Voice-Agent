@@ -1,57 +1,35 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import StudentNavbar from "../../components/StudentNavbar";
+import { useApi } from "@/lib/useApi";
 
-const stages = [
-  {
-    stage: "Application Stage",
-    icon: "📋", color: "#2563eb", bg: "#eff6ff",
-    docs: [
-      { name: "Matric Certificate (Original + 3 Copies)", required: true, note: "SSC/Grade 10 passing certificate" },
-      { name: "Intermediate Certificate (Original + 3 Copies)", required: true, note: "HSSC/Grade 12 passing certificate" },
-      { name: "National Identity Card (CNIC) Copy", required: true, note: "Applicant's own CNIC or B-Form" },
-      { name: "Passport-size Photos (4 copies)", required: true, note: "White background, recent" },
-      { name: "Domicile Certificate", required: true, note: "Provincial domicile" },
-    ],
-  },
-  {
-    stage: "Entry Test Stage",
-    icon: "📝", color: "#7c3aed", bg: "#f5f3ff",
-    docs: [
-      { name: "Entry Test Fee Challan", required: true, note: "Paid bank challan receipt" },
-      { name: "CNIC / B-Form Copy", required: true, note: "Same as application" },
-      { name: "Recent Passport-size Photo", required: true, note: "To be pasted on test form" },
-      { name: "Matric Marksheet Copy", required: false, note: "Some universities require it" },
-    ],
-  },
-  {
-    stage: "Merit List / Offer Letter",
-    icon: "🏆", color: "#059669", bg: "#f0fdf4",
-    docs: [
-      { name: "Original Matric Certificate", required: true, note: "Verified original" },
-      { name: "Original Intermediate Certificate", required: true, note: "Verified original" },
-      { name: "Detailed Marks Certificate (DMC)", required: true, note: "Both Matric and Intermediate" },
-      { name: "Character Certificate", required: true, note: "From previous institution" },
-      { name: "Migration Certificate", required: false, note: "If transferring from another university" },
-    ],
-  },
-  {
-    stage: "Fee Submission & Enrollment",
-    icon: "✅", color: "#f59e0b", bg: "#fffbeb",
-    docs: [
-      { name: "Admission Fee Payment Receipt", required: true, note: "Official bank receipt" },
-      { name: "Enrollment Form (Signed)", required: true, note: "University-provided form" },
-      { name: "Hostel Allocation Form", required: false, note: "If applying for hostel" },
-      { name: "Medical Fitness Certificate", required: false, note: "Required for medical/engineering programs" },
-      { name: "Scholarship Form (if applicable)", required: false, note: "With supporting documents" },
-    ],
-  },
+type ApiDoc = { id: string; name: string; description: string | null; is_mandatory: boolean; program: { name: string } | null };
+const STYLES = [
+  { icon: "📋", color: "#2563eb", bg: "#eff6ff" }, { icon: "📝", color: "#7c3aed", bg: "#f5f3ff" },
+  { icon: "🏆", color: "#059669", bg: "#f0fdf4" }, { icon: "✅", color: "#f59e0b", bg: "#fffbeb" },
 ];
+
+function toStages(rows: ApiDoc[]) {
+  const groups = new Map<string, ApiDoc[]>();
+  for (const r of rows) {
+    const key = r.program ? `${r.program.name} (extra documents)` : "All Programs";
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  return [...groups.entries()]
+    .sort(([x], [y]) => (x === "All Programs" ? -1 : y === "All Programs" ? 1 : x.localeCompare(y)))
+    .map(([stage, docs], i) => ({
+      stage, ...STYLES[i % STYLES.length],
+      docs: docs.map((d) => ({ name: d.name, required: d.is_mandatory, note: d.description ?? "" })),
+    }));
+}
 
 export default function RequiredDocuments() {
   const navigate = useNavigate();
   const [checked, setChecked] = useState<Record<string, boolean>>({});
-  const [openStage, setOpenStage] = useState<string | null>(stages[0].stage);
+  const { data, loading, error } = useApi<ApiDoc[]>("/required-documents", []);
+  const stages = toStages(data);
+  const [openState, setOpenStage] = useState<string | null | undefined>(undefined);
+  const openStage = openState === undefined ? stages[0]?.stage ?? null : openState;
 
   const toggle = (key: string) => setChecked(prev => ({ ...prev, [key]: !prev[key] }));
   const totalDocs = stages.flatMap(s => s.docs).length;
@@ -110,6 +88,11 @@ export default function RequiredDocuments() {
         </div>
 
         {/* Stage accordion */}
+        {stages.length === 0 && (
+          <p style={{ color: "#64748b", fontSize: "14px" }}>
+            {loading ? "Loading documents..." : error ? `⚠️ ${error}` : "The document list has not been added yet."}
+          </p>
+        )}
         {stages.map((stage) => (
           <div key={stage.stage} style={{
             background: "#fff", borderRadius: "14px",

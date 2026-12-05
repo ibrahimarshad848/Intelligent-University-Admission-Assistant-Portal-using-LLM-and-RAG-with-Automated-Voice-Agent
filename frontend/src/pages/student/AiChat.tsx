@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import logoSrc from "@/assets/logo.svg";
+import { useLocation } from "react-router-dom";
+import { api, clearSession, getSession } from "@/lib/api";
 
 interface Message {
   id: number;
@@ -16,27 +18,19 @@ const suggested = [
   { icon: "📋", title: "Required Documents", desc: "Get a complete list of documents you need to submit" },
 ];
 
-const sessions = [
-  { label: "TODAY", items: ["Engineering eligibility check", "NUST entry test requirements"] },
-  { label: "YESTERDAY", items: ["Medical admission 2025 process"] },
-  { label: "PREVIOUS SESSIONS", items: ["Scholarship eligibility", "Fee structure CS"] },
-];
+type HistoryRow = { conversation_id: string; role: "user" | "assistant"; content: string; created_at: string;
+  sources: { title: string; page?: number | null }[] };
+type ChatReply = { conversation_id: string; answer: string; sources: { title: string; page?: number | null }[] };
 
-const botReplies: Record<string, string> = {
-  default: "I'm here to help with university admissions! Ask me anything about programs, eligibility, deadlines, scholarships, or required documents. 🎓",
-  eligibility: "For most Pakistani universities, you need at least 60% in Matric and Intermediate. For engineering, Physics & Math are required. For Medicine, you need 70%+ and a qualified MDCAT score. Would you like me to check your specific profile?",
-  programs: "I can see programs in Computer Science, Engineering, Medicine, Business, Law, and more. Which field interests you? I can share detailed requirements and career prospects.",
-  scholarship: "There are 248 scholarships available! Top picks include Al-Faisal Excellence Award ($18k/yr, 96% match), Global Tech Leaders Grant ($22k/yr), and Zakat Education Fund ($12k/yr). Want details on any?",
-  documents: "Key documents for admission: ✅ Matric + Inter certificates, ✅ CNIC copy, ✅ Passport photos, ✅ Domicile certificate, ✅ Entry test challan. I can generate a complete checklist for your program!",
-};
+function withSources(text: string, sources: { title: string; page?: number | null }[] = []) {
+  if (!sources.length) return text;
+  return `${text}\n\n📄 Source: ${sources.map((x) => (x.page ? `${x.title} (p. ${x.page})` : x.title)).join(", ")}`;
+}
 
-function getBotReply(text: string): string {
-  const lower = text.toLowerCase();
-  if (lower.includes("eligib")) return botReplies.eligibility;
-  if (lower.includes("program") || lower.includes("course") || lower.includes("degree")) return botReplies.programs;
-  if (lower.includes("scholarship") || lower.includes("fund") || lower.includes("fee")) return botReplies.scholarship;
-  if (lower.includes("document") || lower.includes("certificate") || lower.includes("paper")) return botReplies.documents;
-  return botReplies.default;
+function dayLabel(iso: string) {
+  const d = new Date(iso); const today = new Date();
+  const diff = Math.floor((new Date(today.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86400000);
+  return diff === 0 ? "TODAY" : diff === 1 ? "YESTERDAY" : "PREVIOUS SESSIONS";
 }
 
 export default function AiChat() {
@@ -44,30 +38,69 @@ export default function AiChat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [typing, setTyping] = useState(false);
-  const [activeSession, setActiveSession] = useState("Engineering eligibility check");
+  const [activeSession, setActiveSession] = useState<string | null>(null);
+  const [history, setHistory] = useState<HistoryRow[]>([]);
+  const location = useLocation();
+  const me = getSession();
+  const initials = (me?.name ?? "S").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  const loadHistory = async () => {
+    try { setHistory(await api<HistoryRow[]>("/student/chat/history")); } catch { /* ignore */ }
+  };
+
+  // Conversations for the sidebar, newest first, titled by the first question.
+  const convs = new Map<string, { id: string; title: string; at: string }>();
+  for (const h of history) {
+    const c = convs.get(h.conversation_id);
+    if (!c && h.role === "user") convs.set(h.conversation_id, { id: h.conversation_id, title: h.content.slice(0, 40), at: h.created_at });
+    else if (c) c.at = h.created_at;
+  }
+  const sessions: { label: string; items: { id: string; title: string }[] }[] = [];
+  for (const c of [...convs.values()].sort((x, y) => y.at.localeCompare(x.at))) {
+    const label = dayLabel(c.at);
+    let g = sessions.find((x) => x.label === label);
+    if (!g) { g = { label, items: [] }; sessions.push(g); }
+    g.items.push({ id: c.id, title: c.title });
+  }
+
+  const openSession = (id: string) => {
+    setActiveSession(id);
+    setMessages(history.filter((h) => h.conversation_id === id).map((h, i) => ({
+      id: i, role: h.role, text: h.role === "assistant" ? withSources(h.content, h.sources) : h.content,
+      time: new Date(h.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    })));
+  };
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, typing]);
 
-  const send = (text: string) => {
-    if (!text.trim()) return;
+  const send = async (text: string) => {
+    if (!text.trim() || typing) return;
     const userMsg: Message = { id: Date.now(), role: "user", text: text.trim(), time: "Just now" };
     setMessages(prev => [...prev, userMsg]);
     setInput("");
     setTyping(true);
-    setTimeout(() => {
-      setTyping(false);
-      const reply: Message = {
-        id: Date.now() + 1,
-        role: "assistant",
-        text: getBotReply(text),
-        time: "Just now",
-      };
-      setMessages(prev => [...prev, reply]);
-    }, 1200);
+    let reply: string;
+    try {
+      const res = await api<ChatReply>("/student/chat", { method: "POST", json: { message: text.trim(), conversation_id: activeSession } });
+      setActiveSession(res.conversation_id);
+      reply = withSources(res.answer, res.sources);
+      void loadHistory();
+    } catch (e) {
+      reply = `⚠️ ${(e as Error).message}`;
+    }
+    setTyping(false);
+    setMessages(prev => [...prev, { id: Date.now() + 1, role: "assistant", text: reply, time: "Just now" }]);
   };
+
+  useEffect(() => {
+    void loadHistory();
+    const q = (location.state as { question?: string } | null)?.question;
+    if (q) void send(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleKey = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); }
@@ -97,7 +130,7 @@ export default function AiChat() {
         {/* New chat */}
         <div style={{ padding: "12px 12px 8px" }}>
           <button
-            onClick={() => setMessages([])}
+            onClick={() => { setMessages([]); setActiveSession(null); }}
             style={{
               width: "100%", padding: "9px 14px",
               background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
@@ -134,17 +167,17 @@ export default function AiChat() {
               <div style={{ fontSize: "10px", color: "#94a3b8", fontWeight: 700, letterSpacing: "0.06em", padding: "4px 8px 6px" }}>
                 {group.label}
               </div>
-              {group.items.map(item => (
+              {group.items.map(({ id, title: item }) => (
                 <button
-                  key={item}
-                  onClick={() => setActiveSession(item)}
+                  key={id}
+                  onClick={() => openSession(id)}
                   style={{
                     width: "100%", padding: "8px 10px", borderRadius: "8px",
-                    background: activeSession === item ? "#eff6ff" : "none",
+                    background: activeSession === id ? "#eff6ff" : "none",
                     border: "none", cursor: "pointer", textAlign: "left",
                     display: "flex", alignItems: "center", gap: "8px",
-                    color: activeSession === item ? "#2563eb" : "#475569",
-                    fontSize: "12.5px", fontWeight: activeSession === item ? 500 : 400,
+                    color: activeSession === id ? "#2563eb" : "#475569",
+                    fontSize: "12.5px", fontWeight: activeSession === id ? 500 : 400,
                     transition: "all 0.15s",
                   }}
                 >
@@ -211,13 +244,14 @@ export default function AiChat() {
                 background: "linear-gradient(135deg,#2563eb,#7c3aed)",
                 display: "flex", alignItems: "center", justifyContent: "center",
                 color: "#fff", fontWeight: 700, fontSize: "12px",
-              }}>AK</div>
+              }}>{initials}</div>
               <div>
-                <div style={{ fontSize: "13px", fontWeight: 600, color: "#1e293b", fontFamily: "'Poppins', sans-serif" }}>Ahmed Khan</div>
+                <div style={{ fontSize: "13px", fontWeight: 600, color: "#1e293b", fontFamily: "'Poppins', sans-serif" }}>{me?.name ?? "Student"}</div>
                 <div style={{ fontSize: "11px", color: "#64748b" }}>Applicant</div>
               </div>
               <button
-                onClick={() => navigate("/")}
+                onClick={() => { clearSession(); navigate("/"); }}
+                title="Log out"
                 style={{ background: "none", border: "none", cursor: "pointer", color: "#64748b", padding: "4px" }}
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -243,7 +277,7 @@ export default function AiChat() {
                 fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "22px",
                 color: "#1e293b", margin: "0 0 6px", textAlign: "center",
               }}>
-                👋 Welcome back, <span style={{ color: "#2563eb" }}>Ahmed Khan!</span>
+                👋 Welcome back, <span style={{ color: "#2563eb" }}>{me?.name ?? "Student"}!</span>
               </h2>
               <p style={{ color: "#64748b", fontSize: "14px", margin: "0 0 28px" }}>How can I help you today?</p>
 
@@ -285,7 +319,7 @@ export default function AiChat() {
                     fontSize: "14px",
                     color: "#fff", fontWeight: 700,
                   }}>
-                    {msg.role === "assistant" ? "🎓" : "A"}
+                    {msg.role === "assistant" ? "🎓" : initials[0]}
                   </div>
                   <div style={{ maxWidth: "70%" }}>
                     <div style={{
@@ -293,7 +327,7 @@ export default function AiChat() {
                       color: msg.role === "user" ? "#fff" : "#334155",
                       border: msg.role === "user" ? "none" : "1px solid #e5eaf5",
                       borderRadius: msg.role === "user" ? "16px 16px 3px 16px" : "16px 16px 16px 3px",
-                      padding: "12px 16px", fontSize: "13.5px", lineHeight: 1.6,
+                      padding: "12px 16px", fontSize: "13.5px", lineHeight: 1.6, whiteSpace: "pre-wrap",
                       boxShadow: msg.role === "assistant" ? "0 2px 8px rgba(37,99,235,0.05)" : "0 4px 12px rgba(37,99,235,0.25)",
                     }}>{msg.text}</div>
                     <div style={{
