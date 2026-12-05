@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
-from .routers import admin, auth, catalog, student
+from .routers import admin, auth, calls, catalog, student
 
 logging.basicConfig(level=logging.INFO)
 
@@ -36,3 +36,4 @@ app.include_router(auth.router)
 app.include_router(catalog.router)
 app.include_router(student.router)
 app.include_router(admin.router)
+app.include_router(calls.router)
