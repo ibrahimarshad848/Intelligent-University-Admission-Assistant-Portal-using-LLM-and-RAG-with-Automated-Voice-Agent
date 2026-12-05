@@ -1,0 +1,113 @@
+"""API tests with a fake database, so they run without Supabase or Gemini keys."""
+from fastapi.testclient import TestClient
+
+from app.auth import CurrentUser, get_current_user
+from app.db import get_db
+from app.main import app
+
+
+class FakeQuery:
+    def __init__(self, data):
+        self._data = data
+        self.count = len(data)
+
+    def __getattr__(self, _name):  # select, eq, order, limit, gte, or_ ... all chain
+        return lambda *a, **k: self
+
+    def execute(self):
+        return self
+
+    @property
+    def data(self):
+        return self._data
+
+
+class FakeDB:
+    def __init__(self, tables):
+        self.tables = tables
+        self.inserted = []
+
+    def table(self, name):
+        db = self
+
+        class T(FakeQuery):
+            def insert(self, row):
+                db.inserted.append((name, row))
+                return FakeQuery([{"id": "new", **row}])
+
+        return T(self.tables.get(name, []))
+
+
+PROGRAMS = [{"id": "11111111-1111-1111-1111-111111111111", "name": "BS Computer Science",
+             "department": "Computing", "min_percentage": 50, "allowed_groups": ["ics"],
+             "required_subjects": [], "is_active": True}]
+ACADEMICS = [{"student_id": "s1", "highest_education": "intermediate", "inter_group": "ics",
+              "inter_percentage": 72.5}]
+
+
+def client_as(role: str | None, tables=None):
+    app.dependency_overrides.clear()
+    db = FakeDB(tables or {})
+    app.dependency_overrides[get_db] = lambda: db
+    if role:
+        app.dependency_overrides[get_current_user] = lambda: CurrentUser(id="s1", email="a@b.c", role=role)
+    return TestClient(app), db
+
+
+def test_health():
+    c, _ = client_as(None)
+    assert c.get("/health").json() == {"status": "ok"}
+
+
+def test_login_required():
+    c, _ = client_as(None)
+    assert c.get("/student/dashboard").status_code == 401
+    assert c.get("/admin/dashboard").status_code == 401
+
+
+def test_student_cannot_open_admin():
+    c, _ = client_as("student")
+    assert c.get("/admin/dashboard").status_code == 403
+    assert c.get("/admin/applications").status_code == 403
+
+
+def test_admin_cannot_use_student_screens():
+    c, _ = client_as("admin")
+    assert c.get("/student/eligibility").status_code == 403
+
+
+def test_admin_dashboard():
+    c, _ = client_as("admin", {"applications": [{"id": 1}, {"id": 2}]})
+    r = c.get("/admin/dashboard")
+    assert r.status_code == 200 and r.json()["applications"] == 2
+
+
+def test_eligibility_and_apply():
+    c, db = client_as("student", {"programs": PROGRAMS, "student_academics": ACADEMICS})
+    r = c.get("/student/eligibility")
+    assert r.status_code == 200 and r.json()["results"][0]["eligible"] is True
+    r = c.post("/student/applications", json={"program_id": PROGRAMS[0]["id"]})
+    assert r.status_code == 201
+    assert db.inserted[0][0] == "applications"
+
+
+def test_apply_blocked_when_not_eligible():
+    low = [{**ACADEMICS[0], "inter_percentage": 40}]
+    c, db = client_as("student", {"programs": PROGRAMS, "student_academics": low})
+    r = c.post("/student/applications", json={"program_id": PROGRAMS[0]["id"]})
+    assert r.status_code == 422
+    assert db.inserted == []
+
+
+def test_signup_rejects_bad_cnic():
+    c, _ = client_as(None)
+    r = c.post("/auth/signup/student", json={
+        "full_name": "Ali Khan", "email": "ali@example.com", "phone": "03001234567", "cnic": "123",
+        "password": "secret123", "academics": {"highest_education": "matric",
+                                               "matric_marks_obtained": 900, "matric_total_marks": 1100}})
+    assert r.status_code == 422
+
+
+def test_public_programs():
+    c, _ = client_as(None, {"programs": PROGRAMS})
+    assert c.get("/programs?q=computer").json()[0]["name"] == "BS Computer Science"
