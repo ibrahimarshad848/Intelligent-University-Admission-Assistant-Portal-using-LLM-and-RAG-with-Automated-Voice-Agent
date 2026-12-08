@@ -102,12 +102,23 @@ export default function LoginCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [needsVerify, setNeedsVerify] = useState(false);
 
   type LoginResult = { access_token: string; refresh_token?: string };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("verified")) setInfo("Your email is verified. You can now sign in.");
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    if (hash.get("error_code") || hash.get("error")) {
+      // Supabase sends people back here when a link is old, already used or replaced by a newer one
+      setError(hash.get("error_code") === "otp_expired"
+        ? "This verification link has expired or was replaced by a newer one. Press \"Resend verification email\" and open only the newest email."
+        : `Verification failed: ${hash.get("error_description") ?? hash.get("error")}`);
+      setNeedsVerify(true);
+    } else if (params.get("verified") || hash.get("type") === "signup") {
+      setInfo("Your email is verified. You can now sign in.");
+    }
+    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
     if (params.get("password")) setInfo("Your new password is saved. Please sign in.");
   }, []);
   type Me = { profile: { role: Role; full_name: string | null; email: string } };
@@ -123,8 +134,19 @@ export default function LoginCard() {
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setError(null); setInfo(null);
-    try { await fn(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+    try { await fn(); } catch (e) {
+      const m = (e as Error).message;
+      setError(m);
+      if (/verify your email/i.test(m)) setNeedsVerify(true);
+    } finally { setBusy(false); }
   };
+
+  const handleResend = () => run(async () => {
+    if (!email.trim()) throw new Error("Enter your email above first, then press Resend");
+    const res = await api<{ message: string }>("/auth/resend-verification", { method: "POST", json: { email: email.trim() } });
+    setNeedsVerify(false);
+    setInfo(res.message);
+  });
 
   const handleStudentLogin = () => run(async () => {
     if (busy) return;
@@ -296,7 +318,20 @@ export default function LoginCard() {
           background: error ? "rgba(239,68,68,0.1)" : "rgba(34,197,94,0.1)",
           border: `1px solid ${error ? "rgba(239,68,68,0.3)" : "rgba(34,197,94,0.3)"}`,
           color: error ? "rgba(252,165,165,0.95)" : "rgba(134,239,172,0.95)",
-        }}>{error ?? info}</div>
+        }}>
+          {error ?? info}
+          {error && needsVerify && mode === "student" && (
+            <div style={{ marginTop: "8px" }}>
+              <button type="button" onClick={handleResend} disabled={busy} style={{
+                background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.3)", color: "#fff",
+                borderRadius: "7px", padding: "6px 10px", fontSize: "12px", fontWeight: 600, cursor: "pointer",
+              }}>Resend verification email</button>
+              <div style={{ marginTop: "6px", color: "rgba(226,232,240,0.85)" }}>
+                Tip: open only the newest email. Older links stop working. Check Spam too.
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {mode === "student" && view === "signup" && (

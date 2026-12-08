@@ -29,6 +29,7 @@ export default function App() {
       <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: "#64748b", fontFamily: "Inter, sans-serif" }}>Loading...</div>}>
       <Routes>
         <Route path="/" element={<LoginPage />} />
+        <Route path="/login" element={<LoginPage />} />
         <Route path="/student/dashboard" element={<RequireRole role="student"><StudentDashboard /></RequireRole>} />
         <Route path="/student/eligibility" element={<RequireRole role="student"><CheckEligibility /></RequireRole>} />
         <Route path="/student/programs" element={<ExplorePrograms />} />
