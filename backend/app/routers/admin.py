@@ -39,6 +39,21 @@ def dashboard(db: Client = Depends(get_db)):
     }
 
 
+@router.get("/top-questions")
+def top_questions(limit: int = 5, db: Client = Depends(get_db)):
+    """Most asked student questions (from the latest 500 chat messages)."""
+    rows = db.table("chat_history").select("content").eq("role", "user") \
+        .order("created_at", desc=True).limit(500).execute().data
+    counts: dict[str, tuple[int, str]] = {}
+    for r in rows:
+        text = " ".join(r["content"].split())
+        key = text.lower().rstrip("?.! ")
+        n, first = counts.get(key, (0, text))
+        counts[key] = (n + 1, first)
+    top = sorted(counts.values(), key=lambda x: -x[0])[:max(1, min(limit, 20))]
+    return [{"question": q, "count": n} for n, q in top]
+
+
 @router.get("/students")
 def students(q: str | None = None, db: Client = Depends(get_db)):
     query = db.table("profiles").select("id,full_name,email,phone,cnic,created_at,academics:student_academics(*)") \
