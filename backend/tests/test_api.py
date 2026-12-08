@@ -170,3 +170,16 @@ def test_chat_saves_both_messages_with_sources(monkeypatch):
     (name, rows), = [i for i in db.inserted if i[0] == "chat_history"]
     assert [set(row) for row in rows] == [set(rows[0])] * 2
     assert all(row["sources"] is not None for row in rows)
+
+
+def test_ai_errors_become_clear_503():
+    import pytest
+    from fastapi import HTTPException
+    from app.services import llm
+
+    def boom():
+        raise RuntimeError("404 NOT_FOUND models/old-model")
+
+    with pytest.raises(HTTPException) as e:
+        llm._with_retry(boom)
+    assert e.value.status_code == 503 and "old-model" in e.value.detail
