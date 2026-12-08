@@ -1,4 +1,5 @@
 """Admin screens: dashboard, applications, catalogue editing, RAG data, AI settings, admins."""
+import os
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -14,6 +15,15 @@ from ..schemas import (AdminInvite, AiSettingsUpdate, AiTestRequest, Application
 from ..services import rag
 
 router = APIRouter(prefix="/admin", tags=["Admin"], dependencies=[Depends(require_admin)])
+
+
+def _ingest(background: BackgroundTasks, db: Client, source_id: str) -> None:
+    """Read and index a RAG source. On a normal server this runs after the answer is sent.
+    On Vercel (serverless) the function may stop right after answering, so it runs first."""
+    if os.getenv("VERCEL"):
+        rag.ingest_source(db, source_id)
+    else:
+        background.add_task(rag.ingest_source, db, source_id)
 
 
 def _count(db: Client, table: str, **eq) -> int:
@@ -154,7 +164,7 @@ def add_rag_file(background: BackgroundTasks, file: UploadFile = File(...), titl
     db.storage.from_(rag.RAG_BUCKET).upload(path, data, {"content-type": file.content_type or "application/octet-stream"})
     row = db.table("rag_sources").insert({"title": title or name, "source_type": "file",
                                           "file_path": path, "uploaded_by": admin.id}).execute().data[0]
-    background.add_task(rag.ingest_source, db, row["id"])
+    _ingest(background, db, row["id"])
     return row
 
 
@@ -165,13 +175,13 @@ def add_rag_url(body: RagUrlSource, background: BackgroundTasks,
         raise HTTPException(400, "Link must start with http:// or https://")
     row = db.table("rag_sources").insert({"title": body.title, "source_type": "url",
                                           "url": body.url, "uploaded_by": admin.id}).execute().data[0]
-    background.add_task(rag.ingest_source, db, row["id"])
+    _ingest(background, db, row["id"])
     return row
 
 
 @router.post("/rag/sources/{source_id}/reprocess")
 def reprocess(source_id: UUID, background: BackgroundTasks, db: Client = Depends(get_db)):
-    background.add_task(rag.ingest_source, db, str(source_id))
+    _ingest(background, db, str(source_id))
     return {"message": "Processing started"}
 
 
