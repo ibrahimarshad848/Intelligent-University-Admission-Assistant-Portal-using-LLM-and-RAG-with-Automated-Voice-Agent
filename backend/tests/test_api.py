@@ -274,3 +274,11 @@ def test_voice_call_only_for_students():
     assert c.post("/student/voice-call").status_code == 403
     c, _ = client_as(None)
     assert c.post("/student/voice-call").status_code == 401
+
+
+def test_cors_allows_every_method_the_api_uses():
+    c, _ = client_as(None)
+    for method in ("PUT", "PATCH", "DELETE"):
+        r = c.options("/auth/me/academics", headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": method,
+                                                     "Access-Control-Request-Headers": "content-type,authorization"})
+        assert r.status_code == 200, method
