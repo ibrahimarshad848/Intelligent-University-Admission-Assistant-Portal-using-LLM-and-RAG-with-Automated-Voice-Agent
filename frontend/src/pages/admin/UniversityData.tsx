@@ -12,12 +12,13 @@ const GROUPS: [string, string][] = [
   ["pre_engineering", "Pre-Engineering"], ["pre_medical", "Pre-Medical"], ["ics", "ICS"],
   ["commerce", "Commerce"], ["humanities", "Humanities"], ["a_levels", "A-Levels"], ["dae", "DAE"], ["other", "Other"],
 ];
+const GROUP_NAME = new Map(GROUPS);
 const money = (v: unknown) => (v == null || v === "" ? "-" : `Rs ${Number(v).toLocaleString("en-PK")}`);
 
 const ENTITIES: Entity[] = [
   { key: "programs", label: "Programs", path: "programs",
     title: (r) => `${r.name}${r.is_active ? "" : " (hidden)"}`,
-    sub: (r) => `${r.department} · min ${r.min_percentage}% · ${((r.allowed_groups as string[]) ?? []).join(", ") || "any group"}`,
+    sub: (r) => `${r.department} · min ${r.min_percentage}% · ${((r.allowed_groups as string[]) ?? []).map((g) => GROUP_NAME.get(g) ?? g).join(", ") || "any group"}`,
     fields: [
       { key: "name", label: "Program name", kind: "text", required: true },
       { key: "code", label: "Short code (e.g. BSCS)", kind: "text" },
