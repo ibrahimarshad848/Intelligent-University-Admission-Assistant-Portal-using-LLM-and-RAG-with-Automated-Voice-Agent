@@ -23,7 +23,8 @@ def signup_student(body: StudentSignup, request: Request, db: Client = Depends(g
         raise HTTPException(409, "An account with this CNIC / B-Form already exists")
 
     try:
-        res = new_anon_client().auth.sign_up({
+        # implicit flow: the email link confirms the account by itself, on any device or browser
+        res = new_anon_client(implicit=True).auth.sign_up({
             "email": email,
             "password": body.password,
             "options": {
@@ -46,6 +47,22 @@ def signup_student(body: StudentSignup, request: Request, db: Client = Depends(g
 
     return {"message": "Account created. Please check your email and click the verification link before logging in.",
             "user_id": res.user.id}
+
+
+@router.post("/resend-verification")
+def resend_verification(body: EmailOnly, request: Request, db: Client = Depends(get_db)):
+    """Sends a fresh verification link (older links stop working once a new one is sent)."""
+    email = body.email.lower()
+    limit(db, f"resend-ip:{client_ip(request)}", 5, 900, "Too many requests. Please wait 15 minutes.")
+    limit(db, f"resend-email:{email}", 3, 3600, "A link was sent recently. Please check your inbox and spam folder.")
+    try:
+        new_anon_client(implicit=True).auth.resend({
+            "type": "signup", "email": email,
+            "options": {"email_redirect_to": f"{get_settings().frontend_url}/?verified=1"},
+        })
+    except Exception:  # noqa: BLE001
+        pass  # never reveal whether the email exists or is already verified
+    return {"message": "If this account still needs verification, a new link has been sent. Open the newest email."}
 
 
 @router.post("/login")
