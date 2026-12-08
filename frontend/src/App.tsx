@@ -16,6 +16,7 @@ import RAGDataSources from "./pages/admin/RAGDataSources";
 import AIManagement from "./pages/admin/AIManagement";
 import AdminSettings from "./pages/admin/AdminSettings";
 import NatureParallax from "./pages/NatureParallax";
+import AdminMagicLink from "./pages/AdminMagicLink";
 import RequireRole from "./lib/RequireRole";
 
 export default function App() {
@@ -31,6 +32,7 @@ export default function App() {
         <Route path="/student/scholarships" element={<Scholarships />} />
         <Route path="/student/documents" element={<RequiredDocuments />} />
         <Route path="/student/chat" element={<RequireRole role="student"><AiChat /></RequireRole>} />
+        <Route path="/admin/magic" element={<AdminMagicLink />} />
         <Route path="/admin/dashboard" element={<RequireRole role="admin"><AdminDashboard /></RequireRole>} />
         <Route path="/admin/applications" element={<RequireRole role="admin"><Applications /></RequireRole>} />
         <Route path="/admin/communication" element={<RequireRole role="admin"><CommunicationLogs /></RequireRole>} />

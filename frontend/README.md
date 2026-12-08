@@ -17,7 +17,7 @@ Backend (`../backend`) pehle se chal raha hona chahiye.
 | Screen | Backend API |
 |---|---|
 | Login / Signup | `/auth/login`, `/auth/signup/student`, `/auth/forgot-password`, `/auth/me` |
-| Admin login (6-digit code) | `/auth/admin/otp/send`, `/auth/admin/otp/verify` |
+| Admin login (email sign-in link, opens `/admin/magic`; 6-digit code bhi chalega agar SMTP lagaya) | `/auth/admin/otp/send`, `/auth/me`, `/auth/admin/otp/verify` |
 | Student Dashboard | `/student/dashboard` |
 | Check Eligibility (+ Apply) | `/student/eligibility`, `/student/applications` |
 | Explore Programs, Fees, Deadlines, Scholarships, Documents | `/programs`, `/fees`, `/deadlines`, `/scholarships`, `/required-documents` |
