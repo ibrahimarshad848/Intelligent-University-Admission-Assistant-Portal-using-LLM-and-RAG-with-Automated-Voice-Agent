@@ -25,15 +25,24 @@ function toStages(rows: ApiDoc[]) {
 
 export default function RequiredDocuments() {
   const navigate = useNavigate();
-  const [checked, setChecked] = useState<Record<string, boolean>>({});
+  // the checklist is remembered on this device
+  const [checked, setChecked] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem("indus_doc_checklist") ?? "{}"); } catch { return {}; }
+  });
   const { data, loading, error } = useApi<ApiDoc[]>("/required-documents", []);
   const stages = toStages(data);
   const [openState, setOpenStage] = useState<string | null | undefined>(undefined);
   const openStage = openState === undefined ? stages[0]?.stage ?? null : openState;
 
-  const toggle = (key: string) => setChecked(prev => ({ ...prev, [key]: !prev[key] }));
-  const totalDocs = stages.flatMap(s => s.docs).length;
-  const checkedCount = Object.values(checked).filter(Boolean).length;
+  const toggle = (key: string) => setChecked(prev => {
+    const next = { ...prev, [key]: !prev[key] };
+    localStorage.setItem("indus_doc_checklist", JSON.stringify(next));
+    return next;
+  });
+  const keys = stages.flatMap(s => s.docs.map(d => `${s.stage}-${d.name}`));
+  const totalDocs = keys.length;
+  const checkedCount = keys.filter(k => checked[k]).length;
+  const pct = totalDocs ? Math.round((checkedCount / totalDocs) * 100) : 0;
 
   return (
     <div style={{ minHeight: "100vh", background: "#f0f4ff", fontFamily: "'Inter', sans-serif" }}>
@@ -50,7 +59,7 @@ export default function RequiredDocuments() {
           Required <span style={{ color: "#2563eb" }}>Documents</span>
         </h1>
         <p style={{ color: "#64748b", fontSize: "14px", margin: "0 0 24px" }}>
-          Complete checklist for every admission stage. Track your document preparation progress.
+          Tick each document as you get it ready. Upload them from My Applications after you apply.
         </p>
 
         {/* Progress */}
@@ -73,13 +82,13 @@ export default function RequiredDocuments() {
               fontFamily: "'Poppins', sans-serif", fontWeight: 700,
               fontSize: "24px", color: "#2563eb",
             }}>
-              {Math.round((checkedCount / totalDocs) * 100)}%
+              {pct}%
             </div>
           </div>
           <div style={{ height: "8px", background: "#f1f5f9", borderRadius: "4px", overflow: "hidden" }}>
             <div style={{
               height: "100%",
-              width: `${(checkedCount / totalDocs) * 100}%`,
+              width: `${pct}%`,
               background: "linear-gradient(90deg, #2563eb, #7c3aed)",
               borderRadius: "4px",
               transition: "width 0.4s ease",
@@ -135,7 +144,7 @@ export default function RequiredDocuments() {
             {openStage === stage.stage && (
               <div style={{ padding: "0 20px 16px", borderTop: "1px solid #f1f5f9" }}>
                 {stage.docs.map((doc, i) => {
-                  const key = `${stage.stage}-${i}`;
+                  const key = `${stage.stage}-${doc.name}`;
                   return (
                     <div key={i} style={{
                       display: "flex", alignItems: "flex-start", gap: "12px",

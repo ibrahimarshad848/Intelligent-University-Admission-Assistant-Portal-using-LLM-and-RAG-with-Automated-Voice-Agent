@@ -53,11 +53,35 @@ def embed_query(text: str) -> list[float]:
     return embed([text], task_type="RETRIEVAL_QUERY")[0]
 
 
-def generate(prompt: str, system_prompt: str, temperature: float = 0.2) -> str:
+_working_model: str | None = None
+
+
+def _chat_models() -> list[str]:
     s = get_settings()
-    res = _with_retry(lambda: _client().models.generate_content(
-        model=s.gemini_chat_model,
-        contents=prompt,
-        config=types.GenerateContentConfig(system_instruction=system_prompt, temperature=temperature),
-    ))
-    return (res.text or "").strip()
+    names = [s.gemini_chat_model] + [m.strip() for m in s.gemini_fallback_models.split(",")]
+    if _working_model:
+        names.insert(0, _working_model)
+    return list(dict.fromkeys(n for n in names if n))
+
+
+def generate(prompt: str, system_prompt: str, temperature: float = 0.2) -> str:
+    """Asks Gemini. If Google retires a model (404) the next one in the list is tried,
+    so the chat keeps working without a code change."""
+    global _working_model
+    last: HTTPException | None = None
+    for model in _chat_models():
+        try:
+            res = _with_retry(lambda: _client().models.generate_content(
+                model=model,
+                contents=prompt,
+                config=types.GenerateContentConfig(system_instruction=system_prompt, temperature=temperature),
+            ))
+        except HTTPException as e:
+            detail = str(e.detail)
+            if "404" in detail or "NOT_FOUND" in detail or "not found" in detail.lower():
+                last = e
+                continue
+            raise
+        _working_model = model
+        return (res.text or "").strip()
+    raise last or HTTPException(503, "AI service error: no chat model available")

@@ -1,17 +1,8 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import logoSrc from "@/assets/logo.svg";
 import { api, saveSession, type Role } from "@/lib/api";
 import SignupForm from "./SignupForm";
-
-const GoogleIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-    <path d="M17.64 9.205c0-.639-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 01-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z" fill="#4285F4"/>
-    <path d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 009 18z" fill="#34A853"/>
-    <path d="M3.964 10.71A5.41 5.41 0 013.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 000 9c0 1.452.348 2.827.957 4.042l3.007-2.332z" fill="#FBBC05"/>
-    <path d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 00.957 4.958L3.964 6.29C4.672 4.163 6.656 3.58 9 3.58z" fill="#EA4335"/>
-  </svg>
-);
 
 const EyeIcon = ({ open }: { open: boolean }) =>
   open ? (
@@ -54,7 +45,7 @@ function OtpInput({ value, onChange }: { value: string[]; onChange: (v: string[]
   };
 
   return (
-    <div style={{ display: "flex", gap: "8px", justifyContent: "center" }}>
+    <div style={{ display: "flex", gap: "6px", justifyContent: "center" }}>
       {value.map((v, i) => (
         <input
           key={i}
@@ -67,8 +58,9 @@ function OtpInput({ value, onChange }: { value: string[]; onChange: (v: string[]
           onKeyDown={(e) => handleKey(i, e)}
           onPaste={handlePaste}
           style={{
-            width: "44px",
+            width: "min(44px, 12vw)",
             height: "50px",
+            minWidth: 0,
             textAlign: "center",
             fontSize: "20px",
             fontWeight: 700,
@@ -111,13 +103,21 @@ export default function LoginCard() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
-  type LoginResult = { access_token: string };
+  type LoginResult = { access_token: string; refresh_token?: string };
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("verified")) setInfo("Your email is verified. You can now sign in.");
+    if (params.get("password")) setInfo("Your new password is saved. Please sign in.");
+  }, []);
   type Me = { profile: { role: Role; full_name: string | null; email: string } };
 
-  const finishLogin = async (token: string, keep: boolean) => {
-    saveSession({ token, role: "student", name: null, email: "" }, keep);
+  const finishLogin = async (res: LoginResult, keep: boolean) => {
+    const token = res.access_token;
+    const refresh = res.refresh_token;
+    saveSession({ token, refresh, role: "student", name: null, email: "" }, keep);
     const me = await api<Me>("/auth/me");
-    saveSession({ token, role: me.profile.role, name: me.profile.full_name, email: me.profile.email }, keep);
+    saveSession({ token, refresh, role: me.profile.role, name: me.profile.full_name, email: me.profile.email }, keep);
     navigate(me.profile.role === "admin" ? "/admin/dashboard" : "/student/dashboard");
   };
 
@@ -127,22 +127,23 @@ export default function LoginCard() {
   };
 
   const handleStudentLogin = () => run(async () => {
-    if (!email || !password) throw new Error("Please enter your email and password");
-    const res = await api<LoginResult>("/auth/login", { method: "POST", json: { email, password } });
-    await finishLogin(res.access_token, remember);
+    if (busy) return;
+    if (!email.trim() || !password) throw new Error("Please enter your email and password");
+    const res = await api<LoginResult>("/auth/login", { method: "POST", json: { email: email.trim(), password } });
+    await finishLogin(res, remember);
   });
 
   const handleForgot = () => run(async () => {
-    if (!email) throw new Error("Enter your email above first, then press Forgot Password");
-    const res = await api<{ message: string }>("/auth/forgot-password", { method: "POST", json: { email } });
+    if (!email.trim()) throw new Error("Enter your email above first, then press Forgot Password");
+    const res = await api<{ message: string }>("/auth/forgot-password", { method: "POST", json: { email: email.trim() } });
     setInfo(res.message);
   });
 
   const handleVerifyOtp = () => run(async () => {
     const code = otp.join("");
     if (code.length !== 6) throw new Error("Enter the 6-digit code from your email");
-    const res = await api<LoginResult>("/auth/admin/otp/verify", { method: "POST", json: { email: adminEmail, code } });
-    await finishLogin(res.access_token, true);
+    const res = await api<LoginResult>("/auth/admin/otp/verify", { method: "POST", json: { email: adminEmail.trim(), code } });
+    await finishLogin(res, true);
   });
 
   const startTimer = () => {
@@ -157,8 +158,8 @@ export default function LoginCard() {
   };
 
   const handleSendOtp = () => run(async () => {
-    if (!adminEmail) return;
-    await api("/auth/admin/otp/send", { method: "POST", json: { email: adminEmail } });
+    if (!adminEmail.trim()) return;
+    await api("/auth/admin/otp/send", { method: "POST", json: { email: adminEmail.trim() } });
     setOtpSent(true);
     setOtp(["", "", "", "", "", ""]);
     startTimer();
@@ -203,7 +204,7 @@ export default function LoginCard() {
         WebkitBackdropFilter: "blur(36px)",
         border: "1px solid rgba(255,255,255,0.11)",
         borderRadius: "20px",
-        padding: "32px 32px 28px",
+        padding: "clamp(22px, 6vw, 32px) clamp(18px, 6vw, 32px) 28px",
         boxShadow:
           "0 40px 90px rgba(0,0,0,0.6), 0 4px 28px rgba(37,99,235,0.15), inset 0 1px 0 rgba(255,255,255,0.09)",
         position: "relative",
@@ -310,8 +311,9 @@ export default function LoginCard() {
           <div>
             <label style={labelStyle}>Email Address</label>
             <input
-              type="email" placeholder="you@university.edu"
+              type="email" placeholder="you@example.com" autoComplete="email"
               value={email} onChange={(e) => setEmail(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") void handleStudentLogin(); }}
               onFocus={() => setFocusedField("email")}
               onBlur={() => setFocusedField(null)}
               style={inputStyle("email")}
@@ -325,12 +327,15 @@ export default function LoginCard() {
                 type={showPassword ? "text" : "password"}
                 placeholder="••••••••••"
                 value={password} onChange={(e) => setPassword(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") void handleStudentLogin(); }}
+                autoComplete="current-password"
                 onFocus={() => setFocusedField("password")}
                 onBlur={() => setFocusedField(null)}
                 style={{ ...inputStyle("password"), paddingRight: "42px" }}
               />
               <button
                 type="button" onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
                 style={{
                   position: "absolute", right: "13px", top: "50%", transform: "translateY(-50%)",
                   background: "none", border: "none", cursor: "pointer",
@@ -389,7 +394,6 @@ export default function LoginCard() {
           <Divider />
 
           <GuestButton onClick={() => navigate("/student/programs")} />
-          <GoogleButton onClick={() => setInfo("Google sign-in will be added later. Please use email and password for now.")} />
         </div>
       )}
 
@@ -413,8 +417,9 @@ export default function LoginCard() {
           <div>
             <label style={labelStyle}>Admin Email</label>
             <input
-              type="email" placeholder="admin@university.edu"
+              type="email" placeholder="admin@example.com" autoComplete="email"
               value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !otpSent) void handleSendOtp(); }}
               onFocus={() => setFocusedField("adminEmail")}
               onBlur={() => setFocusedField(null)}
               style={inputStyle("adminEmail")}
@@ -482,7 +487,7 @@ export default function LoginCard() {
         textAlign: "center", marginTop: "20px", lineHeight: 1.5,
       }}>
         Need help?{" "}
-        <a href="#" style={{ color: "rgba(96,165,250,0.65)", textDecoration: "none", fontWeight: 500, transition: "color 0.2s" }}
+        <a href="https://indus.edu.pk/contact.php" target="_blank" rel="noopener noreferrer" style={{ color: "rgba(96,165,250,0.65)", textDecoration: "none", fontWeight: 500, transition: "color 0.2s" }}
           onMouseEnter={(e) => { (e.target as HTMLAnchorElement).style.color = "rgba(147,197,253,1)"; }}
           onMouseLeave={(e) => { (e.target as HTMLAnchorElement).style.color = "rgba(96,165,250,0.65)"; }}>
           Contact Admissions Office
@@ -550,27 +555,6 @@ function GuestButton({ onClick }: { onClick?: () => void }) {
         <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
       </svg>
       Continue as Guest — Explore Programs
-    </button>
-  );
-}
-
-function GoogleButton({ onClick }: { onClick?: () => void }) {
-  return (
-    <button type="button" onClick={onClick}
-      style={{
-        width: "100%", padding: "11px",
-        background: "rgba(255,255,255,0.93)",
-        border: "1px solid rgba(255,255,255,0.2)",
-        borderRadius: "11px", color: "#1a1a2e",
-        fontSize: "13.5px", fontWeight: 500, fontFamily: "'Inter'",
-        cursor: "pointer", transition: "all 0.2s ease",
-        display: "flex", alignItems: "center", justifyContent: "center", gap: "9px",
-      }}
-      onMouseEnter={(e) => { (e.currentTarget).style.background = "#ffffff"; (e.currentTarget).style.transform = "translateY(-1px)"; (e.currentTarget).style.boxShadow = "0 4px 16px rgba(255,255,255,0.12)"; }}
-      onMouseLeave={(e) => { (e.currentTarget).style.background = "rgba(255,255,255,0.93)"; (e.currentTarget).style.transform = "translateY(0)"; (e.currentTarget).style.boxShadow = "none"; }}
-    >
-      <GoogleIcon />
-      Continue with Google
     </button>
   );
 }

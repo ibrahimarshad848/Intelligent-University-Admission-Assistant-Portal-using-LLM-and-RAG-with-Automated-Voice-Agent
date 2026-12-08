@@ -14,6 +14,7 @@ const GROUPS = [
   ["pre_engineering", "Pre-Engineering"],
   ["pre_medical", "Pre-Medical"],
   ["ics", "ICS (Computer Science)"],
+  ["dae", "DAE (Diploma of Associate Engineering)"],
   ["commerce", "Commerce"],
   ["humanities", "Humanities / Arts"],
   ["other", "Other"],
@@ -43,19 +44,31 @@ export default function SignupForm({ inputStyle, labelStyle, setFocusedField, on
       </select>
     </div>
   );
-  const row: CSSProperties = { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" };
+  const row: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "10px" };
   const isMatricOnly = f.highest_education === "matric";
 
   const submit = async () => {
     onError(null);
+    if (busy) return;
+    if (f.full_name.trim().length < 3) { onError("Please enter your full name"); return; }
+    if (!/^\S+@\S+\.\S+$/.test(f.email.trim())) { onError("Please enter a valid email address"); return; }
+    if (f.password.length < 8 || !/[A-Za-z]/.test(f.password) || !/\d/.test(f.password)) {
+      onError("Password must be at least 8 characters with letters and numbers"); return;
+    }
     if (f.password !== f.confirm) { onError("Passwords do not match"); return; }
+    const mo = Number(f.matric_marks_obtained), mt = Number(f.matric_total_marks);
+    if (!f.matric_marks_obtained || !(mt > 0) || mo < 0 || mo > mt) { onError("Matric marks must be between 0 and the total marks"); return; }
+    if (!isMatricOnly) {
+      const io = Number(f.inter_marks_obtained), it = Number(f.inter_total_marks);
+      if (!f.inter_marks_obtained || !(it > 0) || io < 0 || io > it) { onError("Inter / A-Level marks must be between 0 and the total marks"); return; }
+    }
     const num = (v: string) => (v === "" ? null : Number(v));
     setBusy(true);
     try {
       const res = await api<{ message: string }>("/auth/signup/student", {
         method: "POST",
         json: {
-          full_name: f.full_name, email: f.email, phone: f.phone, cnic: f.cnic, password: f.password,
+          full_name: f.full_name.trim(), email: f.email.trim(), phone: f.phone, cnic: f.cnic, password: f.password,
           academics: {
             highest_education: f.highest_education,
             inter_group: isMatricOnly ? null : f.inter_group,
@@ -85,7 +98,7 @@ export default function SignupForm({ inputStyle, labelStyle, setFocusedField, on
         {field("password", "Password", "password", "8+ letters & numbers")}
         {field("confirm", "Confirm Password", "password")}
       </div>
-      {select("highest_education", "Highest Education", [["matric", "Matric"], ["intermediate", "Intermediate (FA/FSc/ICS/ICom)"], ["a_levels", "A-Levels"]])}
+      {select("highest_education", "Highest Education", [["matric", "Matric"], ["intermediate", "Intermediate (FA/FSc/ICS/ICom) or DAE"], ["a_levels", "A-Levels"]])}
       <div style={row}>
         {field("matric_marks_obtained", "Matric Marks", "number", "e.g. 950")}
         {field("matric_total_marks", "Matric Total", "number")}
@@ -94,7 +107,7 @@ export default function SignupForm({ inputStyle, labelStyle, setFocusedField, on
         <>
           {select("inter_group", f.highest_education === "a_levels" ? "A-Levels Group" : "Inter Group", GROUPS)}
           <div style={row}>
-            {field("inter_marks_obtained", f.highest_education === "a_levels" ? "A-Level Marks (IBCC)" : "Inter Marks", "number", "e.g. 820")}
+            {field("inter_marks_obtained", f.highest_education === "a_levels" ? "A-Level Marks (IBCC equivalence)" : "Inter / DAE Marks", "number", "e.g. 820")}
             {field("inter_total_marks", "Total", "number")}
           </div>
         </>

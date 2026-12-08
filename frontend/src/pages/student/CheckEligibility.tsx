@@ -36,7 +36,7 @@ export default function CheckEligibility() {
     if (!result) return;
     try {
       await api("/student/applications", { method: "POST", json: { program_id: result.id } });
-      setApplyMsg("✅ Application submitted! You can see its status on your dashboard.");
+      setApplyMsg("✅ Application submitted! Open My Applications to upload your documents and track the status.");
     } catch (e) {
       setApplyMsg(`⚠️ ${(e as Error).message}`);
     }

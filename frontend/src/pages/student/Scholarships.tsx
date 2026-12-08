@@ -9,8 +9,8 @@ type ApiScholarship = { id: string; name: string; criteria: string; amount: numb
 function typeOf(x: ApiScholarship) {
   const t = `${x.name} ${x.criteria}`.toLowerCase();
   if (/need|financ|zakat/.test(t)) return "Need-Based";
-  if (/sport/.test(t)) return "Leadership";
-  if (/merit|percent|marks|position|topper/.test(t)) return "Merit";
+  if (/sport|hafiz|quran/.test(t)) return "Special";
+  if (/early|sibling|discount|loyalty/.test(t)) return "Discount";
   return "Merit";
 }
 
@@ -19,19 +19,20 @@ function toCard(x: ApiScholarship) {
   const coverage = Number(x.coverage_percentage ?? 0);
   return {
     id: x.id, name: x.name, org: "Indus University", type, match: coverage, level: "Undergraduate",
-    amount: x.amount ? `PKR ${Number(x.amount).toLocaleString("en-PK")}` : coverage ? `${coverage}% fee waiver` : "See criteria",
-    coverage, coverageLabel: coverage ? `${coverage}% of tuition` : "Varies",
+    amount: x.amount ? `PKR ${Number(x.amount).toLocaleString("en-PK")}` : coverage ? `Up to ${coverage}% waiver` : "See criteria",
+    coverage, coverageLabel: coverage ? `Up to ${coverage}% of tuition` : "Varies",
     gpa: x.criteria, major: x.description ?? "", tags: [type.toUpperCase(), "Open"],
     deadline: "See deadlines", applicants: 0, urgent: false, urgent2: false,
   };
 }
 
-const filters = ["All", "Merit", "Need-Based", "STEM", "Research", "Leadership", "International"];
+const filters = ["All", "Merit", "Need-Based", "Special", "Discount"];
 
 const tagColor: Record<string, { bg: string; text: string }> = {
   "MERIT": { bg: "#fef3c7", text: "#92400e" },
   "NEED-BASED": { bg: "#f0fdf4", text: "#15803d" },
-  "STEM": { bg: "#eff6ff", text: "#1d4ed8" },
+  "SPECIAL": { bg: "#eff6ff", text: "#1d4ed8" },
+  "DISCOUNT": { bg: "#f5f3ff", text: "#6d28d9" },
   "RESEARCH": { bg: "#f5f3ff", text: "#6d28d9" },
   "LEADERSHIP": { bg: "#fff7ed", text: "#c2410c" },
   "INTERNATIONAL": { bg: "#f0f9ff", text: "#0369a1" },
@@ -45,7 +46,6 @@ export default function Scholarships() {
   const [activeFilter, setActiveFilter] = useState("All");
   const { data, loading, error } = useApi<ApiScholarship[]>("/scholarships", []);
   const scholarships = data.map(toCard);
-  const fullCount = scholarships.filter((x) => x.coverage >= 100).length;
 
   const filtered = scholarships.filter(s =>
     activeFilter === "All" || s.type === activeFilter
@@ -70,11 +70,11 @@ export default function Scholarships() {
         </p>
 
         {/* Stats */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "12px", marginBottom: "28px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px", marginBottom: "28px" }}>
           {[
             { label: "Available Scholarships", value: String(scholarships.length), sub: "At Indus University", icon: "🏆", color: "#2563eb" },
             { label: "Merit Scholarships", value: String(scholarships.filter((x) => x.type === "Merit").length), sub: "Based on marks", icon: "🎯", color: "#7c3aed" },
-            { label: "Full Fee Waivers", value: String(fullCount), sub: "100% tuition covered", icon: "💰", color: "#059669" },
+            { label: "Discounts & Special", value: String(scholarships.filter((x) => x.type === "Discount" || x.type === "Special").length), sub: "Early bird, sibling, sports, Hafiz", icon: "💰", color: "#059669" },
             { label: "Need-Based", value: String(scholarships.filter((x) => x.type === "Need-Based").length), sub: "For financial need", icon: "⏰", color: "#f59e0b" },
           ].map(s => (
             <div key={s.label} style={{
@@ -150,7 +150,7 @@ export default function Scholarships() {
                       background: "#eff6ff", color: "#2563eb",
                       fontSize: "11px", fontWeight: 700,
                       padding: "2px 8px", borderRadius: "10px",
-                    }}>{s.match ? `${s.match}% waiver` : "Open"}</span>
+                    }}>{s.match ? `Up to ${s.match}%` : "Open"}</span>
                   </div>
 
                   <h4 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "14px", color: "#1e293b", margin: "0 0 3px" }}>
@@ -180,18 +180,18 @@ export default function Scholarships() {
                   </div>
 
                   <div style={{ fontSize: "11.5px", color: "#64748b", marginBottom: "12px" }}>
-                    <div>📌 Eligibility: {s.gpa} · {s.major}</div>
-                    <div>🗓️ Deadline: {s.deadline}</div>
+                    <div>📌 Who can get it: {s.gpa}</div>
+                    {s.major && <div style={{ marginTop: 3 }}>ℹ️ {s.major}</div>}
                   </div>
 
                   <div style={{ display: "flex", gap: "8px" }}>
-                    <button style={{
+                    <button onClick={() => navigate("/student/chat", { state: { question: `How do I apply for the ${s.name} and what are its conditions?` } })} style={{
                       flex: 1, padding: "9px",
                       background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
                       color: "#fff", border: "none", borderRadius: "9px",
                       fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "12.5px", cursor: "pointer",
-                    }}>Apply Now</button>
-                    <button style={{
+                    }}>Ask AI how to apply</button>
+                    <button onClick={() => navigate("/student/eligibility")} style={{
                       flex: 1, padding: "9px",
                       background: "#f8faff", border: "1px solid #e2e8f0",
                       color: "#2563eb", borderRadius: "9px",
@@ -203,112 +203,23 @@ export default function Scholarships() {
             </div>
           </div>
 
-          {/* Right: AI Scholar Assistant */}
+          {/* Right: how to apply */}
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-            <div style={{
-              background: "linear-gradient(135deg,#2563eb,#7c3aed)",
-              borderRadius: "14px", padding: "18px",
-              boxShadow: "0 6px 20px rgba(37,99,235,0.25)",
-            }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
-                <div style={{
-                  width: 36, height: 36, borderRadius: "50%",
-                  background: "rgba(255,255,255,0.2)",
-                  display: "flex", alignItems: "center", justifyContent: "center", fontSize: "16px",
-                }}>🤖</div>
-                <div>
-                  <div style={{ color: "#fff", fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "14px" }}>AI Scholar Assistant</div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                    <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#4ade80", display: "inline-block" }} />
-                    <span style={{ fontSize: "11px", color: "rgba(255,255,255,0.8)" }}>Analyzing your profile</span>
-                  </div>
-                </div>
-              </div>
-
-              <div style={{
-                background: "rgba(255,255,255,0.95)", borderRadius: "10px",
-                padding: "12px", marginBottom: "12px",
-              }}>
-                <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 600, letterSpacing: "0.04em", marginBottom: "6px" }}>STUDENT PROFILE</div>
-                {[["Name", "Omar Abdullah"], ["Major", "Computer Science"], ["GPA", "3.8 / 4.0"], ["Year", "Year 3"], ["Financial Need", "Medium"]].map(([k, v]) => (
-                  <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", borderBottom: "1px solid #f1f5f9" }}>
-                    <span style={{ fontSize: "12px", color: "#64748b" }}>{k}</span>
-                    <span style={{ fontSize: "12px", color: "#1e293b", fontWeight: 500 }}>{v}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div style={{
-                background: "rgba(255,255,255,0.12)", borderRadius: "10px",
-                padding: "12px", fontSize: "12.5px", color: "rgba(255,255,255,0.9)",
-                lineHeight: 1.6, marginBottom: "12px",
-              }}>
-                Based on your GPA 3.8 and CS major, I've identified 37 scholarships you qualify for. The Al-Faisal Excellence Award is your strongest match at 96%.
-              </div>
-
-              <input
-                placeholder="Ask about scholarships..."
-                style={{
-                  width: "100%", padding: "9px 12px",
-                  background: "rgba(255,255,255,0.95)", border: "none",
-                  borderRadius: "8px", fontSize: "13px", color: "#1e293b",
-                  fontFamily: "'Inter', sans-serif", outline: "none",
-                  boxSizing: "border-box",
-                }}
-              />
+            <div style={{ background: "linear-gradient(135deg,#2563eb,#7c3aed)", borderRadius: "14px", padding: "18px", color: "#fff", boxShadow: "0 6px 20px rgba(37,99,235,0.25)" }}>
+              <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "15px", marginBottom: "10px" }}>How to apply</div>
+              <ol style={{ margin: 0, paddingLeft: "18px", fontSize: "13px", lineHeight: 1.7, color: "rgba(255,255,255,0.92)" }}>
+                <li>Get the scholarship form from the Information Desk at the campus.</li>
+                <li>Attach your result and other proof (income papers for need-based).</li>
+                <li>Submit it at least one month before the last fee date.</li>
+                <li>Most awards need a GPA of 3.5 to 3.75 to continue next semester.</li>
+              </ol>
+              <button onClick={() => navigate("/student/chat", { state: { question: "Which scholarships can I get and how do I apply?" } })}
+                style={{ marginTop: "14px", width: "100%", background: "#fff", color: "#2563eb", border: "none", borderRadius: "10px", padding: "10px", fontWeight: 600, cursor: "pointer" }}>
+                ✨ Ask the AI assistant
+              </button>
             </div>
-
-            {/* Top Picks */}
-            <div style={{
-              background: "#fff", borderRadius: "14px",
-              border: "1.5px solid #e5eaf5", padding: "16px",
-              boxShadow: "0 2px 8px rgba(37,99,235,0.05)",
-            }}>
-              <h4 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "14px", color: "#1e293b", margin: "0 0 12px" }}>
-                ⭐ Top Picks For You
-              </h4>
-              {[
-                { name: "Al-Faisal Excellence Award", pct: 96, amt: "$18,000/yr", urgent: true },
-                { name: "Global Tech Leaders Grant", pct: 91, amt: "$22,000/yr", urgent: false },
-                { name: "Zakat Education Fund", pct: 88, amt: "$12,000/yr", urgent: false },
-              ].map((p, i) => (
-                <div key={p.name} style={{
-                  display: "flex", alignItems: "center", gap: "10px",
-                  padding: "8px 0", borderBottom: i < 2 ? "1px solid #f1f5f9" : "none",
-                }}>
-                  <span style={{
-                    width: 22, height: 22, borderRadius: "50%",
-                    background: "#eff6ff", color: "#2563eb",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    fontSize: "11px", fontWeight: 700, flexShrink: 0,
-                  }}>{i + 1}</span>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: "12.5px", color: "#1e293b", fontWeight: 500 }}>{p.name}</div>
-                    <div style={{ fontSize: "11px", color: "#64748b" }}>{p.amt}</div>
-                  </div>
-                  <div style={{ textAlign: "right" }}>
-                    <span style={{ fontSize: "11px", color: "#2563eb", fontWeight: 700 }}>{p.pct}%</span>
-                    {p.urgent && <div style={{ fontSize: "10px", color: "#ef4444", fontWeight: 700 }}>URGENT</div>}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Quick actions */}
-            <div style={{
-              background: "#fff", borderRadius: "14px",
-              border: "1.5px solid #e5eaf5", padding: "16px",
-            }}>
-              <h4 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "14px", color: "#1e293b", margin: "0 0 12px" }}>Quick Actions</h4>
-              {["📥 Download Scholarship Report", "✏️ Update Profile", "🔔 Set Deadline Reminders"].map(a => (
-                <button key={a} style={{
-                  width: "100%", padding: "9px 12px", marginBottom: "8px",
-                  background: "#f8faff", border: "1px solid #e2e8f0",
-                  borderRadius: "8px", textAlign: "left",
-                  fontSize: "13px", color: "#334155", cursor: "pointer",
-                  fontFamily: "'Inter', sans-serif", transition: "all 0.15s",
-                }}>{a}</button>
-              ))}
+            <div style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "12px", padding: "12px 14px", fontSize: "12.5px", color: "#92400e" }}>
+              Amounts are the maximum allowed by the university policy. The final award is decided by the scholarship committee.
             </div>
           </div>
         </div>

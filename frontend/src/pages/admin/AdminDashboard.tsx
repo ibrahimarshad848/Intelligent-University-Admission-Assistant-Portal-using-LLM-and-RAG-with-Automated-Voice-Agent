@@ -1,12 +1,33 @@
 import { useNavigate } from "react-router-dom";
 import AdminLayout from "../../components/AdminLayout";
 import { useApi } from "@/lib/useApi";
+import { api } from "@/lib/api";
 
 type Dash = { students: number; applications: number; pending: number; under_review: number; approved: number;
   rejected: number; programs: number; rag_sources_ready: number; calls: number };
 type CallLog = { id: string; status: string; purpose: string | null; created_at: string;
   student: { full_name: string | null; phone: string | null } | null };
 type TopQ = { question: string; count: number };
+type Status = { label: string; ok: boolean; detail: string }[];
+
+async function exportApplications() {
+  type Row = { status: string; created_at: string; admin_remarks: string | null;
+    student: { full_name: string | null; email: string; phone: string | null; cnic: string | null } | null;
+    program: { name: string } | null };
+  const rows = await api<Row[]>("/admin/applications");
+  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [["Student", "Email", "Phone", "CNIC", "Program", "Status", "Applied on", "Remarks"].map(esc).join(",")];
+  for (const r of rows) {
+    lines.push([r.student?.full_name, r.student?.email, r.student?.phone, r.student?.cnic, r.program?.name,
+      r.status, r.created_at.slice(0, 10), r.admin_remarks].map(esc).join(","));
+  }
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `applications-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
 
 const notifColor: Record<string, { bg: string; border: string; dot: string }> = {
   error: { bg: "#fef2f2", border: "#fecaca", dot: "#ef4444" },
@@ -20,6 +41,7 @@ export default function AdminDashboard() {
   const { data: d } = useApi<Dash | null>("/admin/dashboard", null);
   const { data: calls } = useApi<CallLog[]>("/admin/call-logs", []);
   const { data: topQ } = useApi<TopQ[]>("/admin/top-questions", []);
+  const { data: status } = useApi<Status>("/admin/system-status", []);
   const n = (x: number | undefined) => (x ?? 0).toLocaleString();
   const stats = [
     { label: "Students", value: n(d?.students), change: `${n(d?.programs)} programs`, icon: "🎓", color: "#2563eb" },
@@ -52,38 +74,14 @@ export default function AdminDashboard() {
               {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · Indus University AI Admissions System
             </p>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <div style={{ position: "relative" }}>
-              <input
-                placeholder="Search..."
-                style={{
-                  padding: "8px 14px 8px 36px", border: "1px solid #e2e8f0",
-                  borderRadius: "9px", fontSize: "13px", color: "#475569",
-                  background: "#fff", outline: "none", width: 180,
-                  fontFamily: "'Inter', sans-serif",
-                }}
-              />
-              <svg style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)" }} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-              </svg>
-            </div>
-            <button style={{ background: "none", border: "none", cursor: "pointer", position: "relative", padding: "6px" }}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/>
-              </svg>
-            </button>
-            <div style={{
-              width: 36, height: 36, borderRadius: "50%",
-              background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              color: "#fff", fontWeight: 700, fontSize: "13px",
-              cursor: "pointer",
-            }}>AD</div>
-          </div>
+          <button onClick={() => void exportApplications()}
+            style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "9px", padding: "8px 14px", fontSize: "13px", color: "#334155", cursor: "pointer", fontWeight: 500 }}>
+            📥 Export applications (CSV)
+          </button>
         </div>
 
         {/* Stats row */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px", marginBottom: "24px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "16px", marginBottom: "24px" }}>
           {stats.map(s => (
             <div key={s.label} style={{
               background: "#fff", borderRadius: "12px",
@@ -114,22 +112,13 @@ export default function AdminDashboard() {
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
               <div>
                 <h3 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "15px", color: "#0f172a", margin: 0 }}>
-                  Automated Calls / Emails Logs
+                  Recent Automated Calls
                 </h3>
-                <p style={{ fontSize: "12px", color: "#64748b", margin: "2px 0 0" }}>Recent outbound communications</p>
+                <p style={{ fontSize: "12px", color: "#64748b", margin: "2px 0 0" }}>Latest calls made by the AI voice agent</p>
               </div>
-              <div style={{ display: "flex", gap: "4px" }}>
-                {["All", "Email", "Call"].map(tab => (
-                  <button key={tab} style={{
-                    padding: "4px 10px", borderRadius: "6px", border: "1px solid #e2e8f0",
-                    background: tab === "All" ? "#2563eb" : "#fff",
-                    color: tab === "All" ? "#fff" : "#475569",
-                    fontSize: "11.5px", fontWeight: 500, cursor: "pointer",
-                    fontFamily: "'Inter', sans-serif",
-                  }}>{tab}</button>
-                ))}
-              </div>
+              <button onClick={() => navigate("/admin/calls")} style={{ background: "none", border: "none", color: "#2563eb", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}>Open →</button>
             </div>
+            {logs.length === 0 && <p style={{ fontSize: "12.5px", color: "#94a3b8", margin: "14px 0 0" }}>No calls yet. Start a demo call from Automated Calls.</p>}
             <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "12px" }}>
               <thead>
                 <tr>
@@ -172,13 +161,14 @@ export default function AdminDashboard() {
             boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
           }}>
             <h3 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "15px", color: "#0f172a", margin: "0 0 4px" }}>
-              RAG Trending Questions
+              Most Asked Questions
             </h3>
-            <p style={{ fontSize: "12px", color: "#64748b", margin: "0 0 16px" }}>Top queries from AI knowledge base</p>
+            <p style={{ fontSize: "12px", color: "#64748b", margin: "0 0 16px" }}>What students ask the AI chat most often</p>
+            {trendingQ.length === 0 && <p style={{ fontSize: "12.5px", color: "#94a3b8", margin: 0 }}>No student questions yet.</p>}
             {trendingQ.map((q, i) => (
               <div
                 key={i}
-                onClick={() => navigate("/admin/rag")}
+                onClick={() => navigate("/admin/ai")}
                 style={{
                   display: "flex", gap: "10px", alignItems: "center",
                   padding: "10px 0", borderBottom: i < trendingQ.length - 1 ? "1px solid #f1f5f9" : "none",
@@ -215,10 +205,6 @@ export default function AdminDashboard() {
                 <h3 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "15px", color: "#0f172a", margin: 0 }}>Notification Center</h3>
                 <p style={{ fontSize: "12px", color: "#64748b", margin: "2px 0 0" }}>System alerts and status updates</p>
               </div>
-              <button style={{
-                background: "none", border: "none", cursor: "pointer",
-                color: "#2563eb", fontSize: "12px", fontWeight: 500,
-              }}>Mark all read</button>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
               {notifications.map((n, i) => {
@@ -252,10 +238,10 @@ export default function AdminDashboard() {
             <p style={{ fontSize: "12px", color: "#64748b", margin: "0 0 16px" }}>Frequently used admin operations</p>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "16px" }}>
               {[
-                { label: "Send Bulk Email", icon: "✉️", route: "/admin/communication" },
-                { label: "Trigger Call Campaign", icon: "📞", route: "/admin/calls" },
-                { label: "Sync RAG Sources", icon: "🔄", route: "/admin/rag" },
-                { label: "Export Analytics", icon: "📥", route: "/admin/dashboard" },
+                { label: "Review Applications", icon: "📄", route: "/admin/applications" },
+                { label: "Start a Demo Call", icon: "📞", route: "/admin/calls" },
+                { label: "Add AI Knowledge", icon: "🗄️", route: "/admin/rag" },
+                { label: "Test the AI", icon: "🤖", route: "/admin/ai" },
               ].map(a => (
                 <button
                   key={a.label}
@@ -280,17 +266,14 @@ export default function AdminDashboard() {
               border: "1px solid #e5eaf5", padding: "12px 14px",
             }}>
               <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 600, marginBottom: "8px" }}>System Status</div>
-              {[
-                { label: "AI Engine", status: "Operational", ok: true },
-                { label: "Email Service", status: "Operational", ok: true },
-                { label: "Call Gateway", status: "Degraded", ok: false },
-              ].map(s => (
-                <div key={s.label} style={{ display: "flex", justifyContent: "space-between", padding: "3px 0" }}>
+              {status.length === 0 && <div style={{ fontSize: "12px", color: "#94a3b8" }}>Checking...</div>}
+              {status.map(s => (
+                <div key={s.label} style={{ display: "flex", justifyContent: "space-between", gap: "8px", padding: "3px 0" }}>
                   <span style={{ fontSize: "12.5px", color: "#475569" }}>{s.label}</span>
-                  <span style={{
-                    fontSize: "12px", fontWeight: 600,
+                  <span title={s.detail} style={{
+                    fontSize: "12px", fontWeight: 600, textAlign: "right",
                     color: s.ok ? "#22c55e" : "#f59e0b",
-                  }}>● {s.status}</span>
+                  }}>● {s.detail}</span>
                 </div>
               ))}
             </div>
