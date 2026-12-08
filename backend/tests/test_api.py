@@ -217,3 +217,18 @@ def test_admin_catalogue_list():
     assert c.get("/admin/scholarships").json()[0]["name"] == "Merit"
     c, _ = client_as("student")
     assert c.get("/admin/scholarships").status_code == 403
+
+
+def test_resend_verification_never_reveals_account(monkeypatch):
+    import app.routers.auth as auth_router
+
+    class Anon:
+        class auth:  # noqa: N801
+            @staticmethod
+            def resend(_):
+                raise RuntimeError("user not found")
+
+    monkeypatch.setattr(auth_router, "new_anon_client", lambda implicit=False: Anon)
+    c, _ = client_as(None)
+    r = c.post("/auth/resend-verification", json={"email": "nobody@example.com"})
+    assert r.status_code == 200 and "new link" in r.json()["message"]
