@@ -9,6 +9,7 @@ from functools import lru_cache
 
 from fastapi import HTTPException
 from supabase import Client, create_client
+from supabase.lib.client_options import SyncClientOptions
 
 from .config import get_settings
 
@@ -21,10 +22,15 @@ def get_service_client() -> Client:
     return create_client(s.supabase_url, s.supabase_service_role_key)
 
 
-def new_anon_client() -> Client:
+def new_anon_client(implicit: bool = False) -> Client:
+    """implicit=True: email links carry the login token in the link itself (#access_token=...).
+    Needed for links sent from the server, because the default (PKCE) flow would need a secret
+    that only this short-lived client remembers."""
     s = get_settings()
     if not s.supabase_url or not s.supabase_anon_key:
         raise HTTPException(500, "Supabase is not configured. Fill SUPABASE_URL and SUPABASE_ANON_KEY in .env")
+    if implicit:
+        return create_client(s.supabase_url, s.supabase_anon_key, SyncClientOptions(flow_type="implicit"))
     return create_client(s.supabase_url, s.supabase_anon_key)
 
 

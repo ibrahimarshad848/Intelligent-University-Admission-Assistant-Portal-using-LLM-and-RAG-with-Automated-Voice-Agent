@@ -130,3 +130,29 @@ def test_admin_otp_send_hides_non_admins():
     c, _ = client_as(None, {"profiles": []})
     r = c.post("/auth/admin/otp/send", json={"email": "someone@example.com"})
     assert r.status_code == 200 and "If this email" in r.json()["message"]
+
+
+def test_admin_link_send_uses_implicit_flow_and_redirect(monkeypatch):
+    from app.routers import auth as auth_router
+
+    calls = {}
+
+    class FakeAuth:
+        def sign_in_with_otp(self, payload):
+            calls["payload"] = payload
+
+    class FakeAnon:
+        auth = FakeAuth()
+
+    def fake_anon(implicit=False):
+        calls["implicit"] = implicit
+        return FakeAnon()
+
+    monkeypatch.setattr(auth_router, "new_anon_client", fake_anon)
+    c, _ = client_as(None, {"profiles": [{"id": "a1", "email": "boss@indus.edu.pk", "role": "admin"}]})
+    r = c.post("/auth/admin/otp/send", json={"email": "boss@indus.edu.pk"})
+    assert r.status_code == 200
+    assert calls["implicit"] is True
+    opts = calls["payload"]["options"]
+    assert opts["should_create_user"] is False
+    assert opts["email_redirect_to"].endswith("/admin/magic")
