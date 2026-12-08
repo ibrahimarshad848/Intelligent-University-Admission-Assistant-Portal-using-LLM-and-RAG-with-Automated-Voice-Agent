@@ -12,6 +12,7 @@ GROUP_LABELS = {
     "pre_engineering": "Pre-Engineering",
     "pre_medical": "Pre-Medical",
     "ics": "ICS",
+    "dae": "DAE",
     "commerce": "Commerce",
     "humanities": "Humanities",
     "other": "Other",

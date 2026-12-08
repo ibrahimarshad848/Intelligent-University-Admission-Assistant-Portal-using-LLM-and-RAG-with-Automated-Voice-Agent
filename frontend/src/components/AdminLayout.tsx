@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import logoSrc from "@/assets/logo.svg";
 import { clearSession, getSession } from "@/lib/api";
@@ -7,6 +8,7 @@ const navItems = [
   { label: "Automated Calls", icon: "📞", route: "/admin/calls" },
   { label: "RAG Data Sources", icon: "🗄️", route: "/admin/rag" },
   { label: "Applicants", icon: "👥", route: "/admin/applications" },
+  { label: "University Data", icon: "🏫", route: "/admin/data" },
   { label: "Communication Logs", icon: "💬", route: "/admin/communication" },
   { label: "AI Chat / LLM", icon: "🤖", route: "/admin/ai" },
   { label: "Settings", icon: "⚙️", route: "/admin/settings" },
@@ -15,18 +17,30 @@ const navItems = [
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const go = (route: string) => { setMenuOpen(false); navigate(route); };
+  const current = navItems.find((n) => n.route === location.pathname)?.label ?? "Admin";
 
   return (
-    <div style={{ display: "flex", minHeight: "100vh", fontFamily: "'Inter', sans-serif" }}>
+    <div className="admin-shell" style={{ display: "flex", minHeight: "100vh", fontFamily: "'Inter', sans-serif" }}>
+      {/* Phone / tablet top bar */}
+      <div className="admin-topbar">
+        <button type="button" aria-label="Open menu" onClick={() => setMenuOpen(true)}
+          style={{ background: "none", border: "none", color: "#fff", fontSize: "22px", cursor: "pointer", padding: "4px 6px" }}>☰</button>
+        <span style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "15px" }}>{current}</span>
+        <img src={logoSrc} alt="" style={{ width: 26, height: 26, objectFit: "contain", background: "rgba(255,255,255,0.12)", borderRadius: 6 }} />
+      </div>
+      {menuOpen && <div className="admin-backdrop" onClick={() => setMenuOpen(false)} />}
+
       {/* Sidebar */}
-      <aside style={{
+      <aside className={`admin-sidebar${menuOpen ? " open" : ""}`} style={{
         width: 220, background: "#0f172a", flexShrink: 0,
         display: "flex", flexDirection: "column",
         position: "sticky", top: 0, height: "100vh",
       }}>
         {/* Logo */}
         <div
-          onClick={() => navigate("/admin/dashboard")}
+          onClick={() => go("/admin/dashboard")}
           style={{
             padding: "20px 20px 16px", display: "flex", alignItems: "center", gap: "10px",
             cursor: "pointer", borderBottom: "1px solid rgba(255,255,255,0.08)",
@@ -54,7 +68,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             return (
               <button
                 key={item.route}
-                onClick={() => navigate(item.route)}
+                onClick={() => go(item.route)}
                 style={{
                   width: "100%", padding: "10px 12px", borderRadius: "10px",
                   background: active ? "rgba(37,99,235,0.9)" : "none",
@@ -96,7 +110,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             background: "linear-gradient(135deg,#3b82f6,#2563eb)",
             display: "flex", alignItems: "center", justifyContent: "center",
             fontSize: "12px", color: "#fff", fontWeight: 700, flexShrink: 0,
-          }}>AD</div>
+          }}>{(getSession()?.name ?? "Admin").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: "13px", color: "#fff", fontWeight: 600, fontFamily: "'Poppins', sans-serif" }}>{getSession()?.name ?? getSession()?.email ?? "Admin"}</div>
             <div style={{ fontSize: "10.5px", color: "rgba(255,255,255,0.45)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -106,7 +120,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <button
             onClick={() => { clearSession(); navigate("/"); }}
             style={{ background: "none", border: "none", cursor: "pointer", color: "rgba(255,255,255,0.5)", padding: "2px" }}
-            title="Logout"
+            title="Logout" aria-label="Logout"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
@@ -116,7 +130,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </aside>
 
       {/* Main content */}
-      <main style={{ flex: 1, background: "#f8faff", overflow: "auto" }}>
+      <main className="admin-main" style={{ flex: 1, background: "#f8faff", overflow: "auto", minWidth: 0 }}>
         {children}
       </main>
     </div>

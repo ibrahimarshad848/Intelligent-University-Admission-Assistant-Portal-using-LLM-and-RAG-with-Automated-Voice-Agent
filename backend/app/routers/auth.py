@@ -1,18 +1,21 @@
 """Signup, login and the logged-in user's own profile."""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from supabase import Client
 
 from ..auth import CurrentUser, get_current_user
 from ..config import get_settings
 from ..db import get_db, new_anon_client
-from ..schemas import AdminOtpSend, AdminOtpVerify, LoginRequest, ProfileUpdate, StudentSignup
+from ..ratelimit import client_ip, limit
+from ..schemas import (AdminOtpSend, AdminOtpVerify, EmailOnly, LoginRequest, ProfileUpdate, RefreshRequest,
+                       SetPasswordRequest, StudentSignup)
 
 router = APIRouter(prefix="/auth", tags=["Login & Signup"])
 
 
 @router.post("/signup/student", status_code=201)
-def signup_student(body: StudentSignup, db: Client = Depends(get_db)):
+def signup_student(body: StudentSignup, request: Request, db: Client = Depends(get_db)):
     """Anyone can sign up as a student. An email verification link is sent."""
+    limit(db, f"signup:{client_ip(request)}", 5, 3600, "Too many sign-ups from this network. Try again in an hour.")
     email = body.email.lower()
     if db.table("profiles").select("id").eq("email", email).limit(1).execute().data:
         raise HTTPException(409, "An account with this email already exists")
@@ -25,7 +28,7 @@ def signup_student(body: StudentSignup, db: Client = Depends(get_db)):
             "password": body.password,
             "options": {
                 "data": {"full_name": body.full_name, "phone": body.phone, "cnic": body.cnic},
-                "email_redirect_to": f"{get_settings().frontend_url}/login",
+                "email_redirect_to": f"{get_settings().frontend_url}/?verified=1",
             },
         })
     except Exception as e:  # noqa: BLE001
@@ -46,8 +49,11 @@ def signup_student(body: StudentSignup, db: Client = Depends(get_db)):
 
 
 @router.post("/login")
-def login(body: LoginRequest):
+def login(body: LoginRequest, request: Request, db: Client = Depends(get_db)):
     """Email + password login. Returns the token the frontend sends as 'Authorization: Bearer <token>'."""
+    wait = "Too many login attempts. Please wait 15 minutes and try again."
+    limit(db, f"login-ip:{client_ip(request)}", 20, 900, wait)
+    limit(db, f"login-email:{body.email.lower()}", 8, 900, wait)
     try:
         res = new_anon_client().auth.sign_in_with_password({"email": body.email.lower(), "password": body.password})
     except Exception as e:  # noqa: BLE001
@@ -64,7 +70,7 @@ def login(body: LoginRequest):
 
 
 @router.post("/admin/otp/send")
-def admin_send_otp(body: AdminOtpSend, db: Client = Depends(get_db)):
+def admin_send_otp(body: AdminOtpSend, request: Request, db: Client = Depends(get_db)):
     """Admins sign in without a password: Supabase emails them a one-time sign-in link.
 
     The link opens <frontend>/admin/magic, which finishes the login. If a custom SMTP
@@ -72,6 +78,8 @@ def admin_send_otp(body: AdminOtpSend, db: Client = Depends(get_db)):
     code that /auth/admin/otp/verify accepts.
     """
     email = body.email.lower()
+    limit(db, f"otp-ip:{client_ip(request)}", 5, 900, "Too many sign-in emails requested. Please wait 15 minutes.")
+    limit(db, f"otp-email:{email}", 3, 900, "Too many sign-in emails requested. Please wait 15 minutes.")
     is_admin = db.table("profiles").select("id").eq("email", email).eq("role", "admin").limit(1).execute().data
     if is_admin:
         try:
@@ -86,7 +94,8 @@ def admin_send_otp(body: AdminOtpSend, db: Client = Depends(get_db)):
 
 
 @router.post("/admin/otp/verify")
-def admin_verify_otp(body: AdminOtpVerify, db: Client = Depends(get_db)):
+def admin_verify_otp(body: AdminOtpVerify, request: Request, db: Client = Depends(get_db)):
+    limit(db, f"otp-verify:{client_ip(request)}", 10, 900, "Too many attempts. Please wait 15 minutes.")
     try:
         res = new_anon_client().auth.verify_otp({"email": body.email.lower(), "token": body.code, "type": "email"})
     except Exception:  # noqa: BLE001
@@ -101,15 +110,45 @@ def admin_verify_otp(body: AdminOtpVerify, db: Client = Depends(get_db)):
 
 
 @router.post("/forgot-password")
-def forgot_password(body: dict):
-    email = str(body.get("email", "")).lower()
-    if email:
-        try:
-            new_anon_client().auth.reset_password_for_email(
-                email, {"redirect_to": f"{get_settings().frontend_url}/reset-password"})
-        except Exception:  # noqa: BLE001
-            pass  # never reveal whether the email exists
+def forgot_password(body: EmailOnly, request: Request, db: Client = Depends(get_db)):
+    email = body.email.lower()
+    limit(db, f"forgot-ip:{client_ip(request)}", 5, 900, "Too many reset requests. Please wait 15 minutes.")
+    limit(db, f"forgot-email:{email}", 3, 3600, "Too many reset requests. Please wait an hour.")
+    try:
+        # implicit flow: the link itself carries the token, so /set-password can finish without a stored secret
+        new_anon_client(implicit=True).auth.reset_password_for_email(
+            email, {"redirect_to": f"{get_settings().frontend_url}/set-password"})
+    except Exception:  # noqa: BLE001
+        pass  # never reveal whether the email exists
     return {"message": "If this email has an account, a reset link has been sent."}
+
+
+@router.post("/set-password")
+def set_password(body: SetPasswordRequest, request: Request, db: Client = Depends(get_db)):
+    """Finishes a password reset or an admin invite: the email link gives the page a token."""
+    limit(db, f"setpw:{client_ip(request)}", 10, 900)
+    try:
+        user = db.auth.get_user(body.access_token).user
+    except Exception:  # noqa: BLE001
+        user = None
+    if user is None:
+        raise HTTPException(401, "This link has expired. Please request a new one.")
+    db.auth.admin.update_user_by_id(user.id, {"password": body.password})
+    return {"message": "Password saved. You can now log in."}
+
+
+@router.post("/refresh")
+def refresh(body: RefreshRequest, request: Request, db: Client = Depends(get_db)):
+    """Swaps a refresh token for a new access token, so users are not logged out every hour."""
+    limit(db, f"refresh:{client_ip(request)}", 60, 900)
+    try:
+        res = new_anon_client().auth.refresh_session(body.refresh_token)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(401, "Please sign in again")
+    if not res or not res.session:
+        raise HTTPException(401, "Please sign in again")
+    return {"access_token": res.session.access_token, "refresh_token": res.session.refresh_token,
+            "expires_in": res.session.expires_in}
 
 
 @router.get("/me")

@@ -3,10 +3,18 @@ import AdminLayout from "../../components/AdminLayout";
 import { useApi, formatDate } from "@/lib/useApi";
 import { api } from "@/lib/api";
 
+type Academics = { highest_education: string; inter_group: string | null; inter_percentage: number | null; matric_percentage: number | null };
 type ApiApp = { id: string; status: string; admin_remarks: string | null; created_at: string;
-  student: { full_name: string | null; email: string; phone: string | null; cnic: string | null } | null;
-  program: { name: string; department: string } | null;
-  documents: { id: string; file_name: string }[] };
+  student: { full_name: string | null; email: string; phone: string | null; cnic: string | null; academics: Academics | Academics[] | null } | null;
+  program: { name: string; department: string; min_percentage: number } | null;
+  documents: { id: string; file_name: string }[];
+  eligibility: { eligible: boolean; reasons: string[] } | null;
+  required_documents: number };
+
+const acadOf = (a: ApiApp): Academics | null => {
+  const x = a.student?.academics;
+  return Array.isArray(x) ? x[0] ?? null : x ?? null;
+};
 
 const LABEL: Record<string, string> = { pending: "Pending", under_review: "Under Review", approved: "Accepted", rejected: "Rejected" };
 
@@ -32,14 +40,28 @@ function ReviewPanel({ app, onClose, onSaved }: { app: ApiApp; onClose: () => vo
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.45)", display: "flex",
       alignItems: "center", justifyContent: "center", zIndex: 50 }}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: "14px", padding: "24px", width: "min(520px, 92vw)",
-        fontFamily: "'Inter', sans-serif", boxShadow: "0 20px 60px rgba(0,0,0,0.25)" }}>
+        fontFamily: "'Inter', sans-serif", boxShadow: "0 20px 60px rgba(0,0,0,0.25)", maxHeight: "90dvh", overflowY: "auto", boxSizing: "border-box" }}>
         <h3 style={{ fontFamily: "'Poppins', sans-serif", margin: "0 0 4px", fontSize: "17px", color: "#0f172a" }}>
           {app.student?.full_name ?? "Student"}
         </h3>
-        <p style={{ margin: "0 0 14px", fontSize: "13px", color: "#64748b" }}>
-          {app.program?.name} · {app.student?.email} · {app.student?.phone} · CNIC {app.student?.cnic}
+        <p style={{ margin: "0 0 10px", fontSize: "13px", color: "#64748b", overflowWrap: "anywhere" }}>
+          {app.program?.name} · {app.student?.email} · {app.student?.phone ?? "no phone"} · CNIC {app.student?.cnic ?? "-"}
         </p>
-        <div style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "6px" }}>Documents</div>
+        {(() => {
+          const ac = acadOf(app);
+          return (
+            <div style={{ fontSize: "12.5px", color: "#334155", background: "#f8faff", border: "1px solid #e2e8f0", borderRadius: "9px", padding: "10px 12px", marginBottom: "12px" }}>
+              <div><b>Marks:</b> Inter {ac?.inter_percentage ?? "-"}% ({ac?.inter_group?.replace("_", " ") ?? "group not given"}) · Matric {ac?.matric_percentage ?? "-"}%</div>
+              {app.eligibility && (
+                <div style={{ marginTop: "6px", color: app.eligibility.eligible ? "#15803d" : "#b91c1c" }}>
+                  <b>{app.eligibility.eligible ? "✓ Meets the program criteria" : "✗ Does not meet the current criteria"}</b>
+                  {app.eligibility.reasons.map((r) => <div key={r} style={{ color: "#475569" }}>• {r}</div>)}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+        <div style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "6px" }}>Documents ({app.documents.length} uploaded, {app.required_documents} required)</div>
         {app.documents.length === 0 && <div style={{ fontSize: "13px", color: "#94a3b8", marginBottom: "10px" }}>No documents uploaded yet.</div>}
         {app.documents.map((d) => (
           <button key={d.id} onClick={() => openDoc(d.id)} style={{ display: "block", background: "none", border: "none",
@@ -75,11 +97,13 @@ export default function Applications() {
   const apps = data.map((x) => ({
     id: x.id.slice(0, 8).toUpperCase(), raw: x, name: x.student?.full_name ?? x.student?.email ?? "Student",
     program: x.program?.name ?? "-", date: formatDate(x.created_at), status: LABEL[x.status] ?? x.status,
-    score: Math.min(100, x.documents.length * 25),
+    score: x.required_documents ? Math.min(100, Math.round(x.documents.length / x.required_documents * 100)) : 100,
+    inter: acadOf(x)?.inter_percentage ?? null, eligible: x.eligibility?.eligible ?? null,
   }));
 
   const filtered = apps.filter(a => {
-    const matchSearch = !search || a.name.toLowerCase().includes(search.toLowerCase()) || a.program.toLowerCase().includes(search.toLowerCase());
+    const matchSearch = !search || a.name.toLowerCase().includes(search.toLowerCase()) || a.program.toLowerCase().includes(search.toLowerCase())
+      || (a.raw.student?.email ?? "").toLowerCase().includes(search.toLowerCase());
     const matchFilter = filter === "All" || a.status === filter;
     return matchSearch && matchFilter;
   });
@@ -97,12 +121,13 @@ export default function Applications() {
         {reviewing && <ReviewPanel app={reviewing} onClose={() => setReviewing(null)} onSaved={() => void reload()} />}
 
         {/* Stats */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "12px", marginBottom: "24px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "12px", marginBottom: "24px" }}>
           {[
             { label: "Total", value: apps.length, color: "#2563eb" },
             { label: "Accepted", value: apps.filter(a => a.status === "Accepted").length, color: "#059669" },
             { label: "Under Review", value: apps.filter(a => a.status === "Under Review").length, color: "#2563eb" },
             { label: "Pending", value: apps.filter(a => a.status === "Pending").length, color: "#f59e0b" },
+            { label: "Rejected", value: apps.filter(a => a.status === "Rejected").length, color: "#dc2626" },
           ].map(s => (
             <div key={s.label} style={{
               background: "#fff", borderRadius: "12px",
@@ -122,7 +147,7 @@ export default function Applications() {
               <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
             </svg>
             <input
-              placeholder="Search by name or program..."
+              placeholder="Search by name, email or program..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               style={{
@@ -151,7 +176,7 @@ export default function Applications() {
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr style={{ background: "#f8faff" }}>
-                {["App ID", "Student Name", "Program", "Applied", "Documents", "Status", "Action"].map(h => (
+                {["App ID", "Student Name", "Program", "Inter %", "Applied", "Documents", "Status", "Action"].map(h => (
                   <th key={h} style={{
                     padding: "12px 16px", textAlign: "left",
                     fontSize: "11px", fontWeight: 700, color: "#94a3b8",
@@ -165,6 +190,7 @@ export default function Applications() {
                 const ss = statusStyle[a.status] || { bg: "#f8faff", color: "#475569" };
                 return (
                   <tr key={a.id}
+                    onClick={() => setReviewing(a.raw)}
                     style={{ cursor: "pointer", transition: "background 0.15s" }}
                     onMouseEnter={(e) => { (e.currentTarget as HTMLTableRowElement).style.background = "#f8faff"; }}
                     onMouseLeave={(e) => { (e.currentTarget as HTMLTableRowElement).style.background = ""; }}
@@ -174,13 +200,17 @@ export default function Applications() {
                       <div style={{ fontWeight: 600, fontSize: "13px", color: "#1e293b" }}>{a.name}</div>
                     </td>
                     <td style={{ padding: "12px 16px", fontSize: "13px", color: "#475569", borderBottom: i < filtered.length - 1 ? "1px solid #f1f5f9" : "none" }}>{a.program}</td>
+                    <td style={{ padding: "12px 16px", fontSize: "13px", fontWeight: 600, color: a.eligible === false ? "#b91c1c" : "#334155", borderBottom: i < filtered.length - 1 ? "1px solid #f1f5f9" : "none" }}
+                      title={a.eligible === false ? "Does not meet the current criteria" : undefined}>
+                      {a.inter != null ? `${a.inter}%` : "-"}{a.eligible === false ? " ⚠️" : ""}
+                    </td>
                     <td style={{ padding: "12px 16px", fontSize: "12px", color: "#64748b", borderBottom: i < filtered.length - 1 ? "1px solid #f1f5f9" : "none" }}>{a.date}</td>
                     <td style={{ padding: "12px 16px", borderBottom: i < filtered.length - 1 ? "1px solid #f1f5f9" : "none" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                         <div style={{ flex: 1, height: 5, background: "#f1f5f9", borderRadius: "3px", maxWidth: 60 }}>
                           <div style={{ width: `${a.score}%`, height: "100%", background: a.score >= 80 ? "#22c55e" : a.score >= 60 ? "#f59e0b" : "#ef4444", borderRadius: "3px" }} />
                         </div>
-                        <span style={{ fontSize: "12px", fontWeight: 600, color: "#334155" }}>{a.raw.documents.length}</span>
+                        <span style={{ fontSize: "12px", fontWeight: 600, color: "#334155" }}>{a.raw.documents.length}/{a.raw.required_documents}</span>
                       </div>
                     </td>
                     <td style={{ padding: "12px 16px", borderBottom: i < filtered.length - 1 ? "1px solid #f1f5f9" : "none" }}>
@@ -191,7 +221,7 @@ export default function Applications() {
                       }}>{a.status}</span>
                     </td>
                     <td style={{ padding: "12px 16px", borderBottom: i < filtered.length - 1 ? "1px solid #f1f5f9" : "none" }}>
-                      <button onClick={() => setReviewing(a.raw)} style={{
+                      <button onClick={(e) => { e.stopPropagation(); setReviewing(a.raw); }} style={{
                         padding: "5px 12px", background: "#eff6ff",
                         border: "1px solid #bfdbfe", borderRadius: "6px",
                         color: "#2563eb", fontSize: "12px", fontWeight: 500,

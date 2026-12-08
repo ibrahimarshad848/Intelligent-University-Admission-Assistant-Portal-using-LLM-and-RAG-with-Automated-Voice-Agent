@@ -7,7 +7,7 @@ type ApiProgram = { id: string; name: string; code: string | null; department: s
   duration_years: number | null; min_percentage: number; allowed_groups: string[]; required_subjects: string[];
   seats: number | null; description: string | null };
 
-const GROUP_LABEL: Record<string, string> = { pre_engineering: "Pre-Engineering", pre_medical: "Pre-Medical", ics: "ICS",
+const GROUP_LABEL: Record<string, string> = { pre_engineering: "Pre-Engineering", pre_medical: "Pre-Medical", ics: "ICS", dae: "DAE",
   commerce: "Commerce", humanities: "Humanities", other: "Other" };
 
 function iconFor(dept: string, name: string) {
@@ -193,12 +193,12 @@ export default function ExplorePrograms() {
                 </div>
 
                 <div style={{ display: "flex", gap: "10px" }}>
-                  <button style={{
+                  <button onClick={() => navigate("/student/eligibility")} style={{
                     flex: 1, padding: "9px", background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
                     color: "#fff", border: "none", borderRadius: "9px",
                     fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px",
                     cursor: "pointer", transition: "all 0.2s",
-                  }}>Apply Now</button>
+                  }}>Check & Apply</button>
                   <button
                     onClick={() => navigate("/student/chat")}
                     style={{

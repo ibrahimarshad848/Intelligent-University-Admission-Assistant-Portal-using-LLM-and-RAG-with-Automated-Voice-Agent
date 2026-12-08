@@ -12,11 +12,21 @@ interface Message {
 }
 
 const suggested = [
-  { icon: "🎓", title: "Check Admission Eligibility", desc: "Find out if you qualify for your chosen program" },
-  { icon: "📚", title: "Explore Degree Programs", desc: "Browse all available programs and entry requirements" },
-  { icon: "💰", title: "Scholarships & Fee Structure", desc: "Discover financial aid and scholarship opportunities" },
-  { icon: "📋", title: "Required Documents", desc: "Get a complete list of documents you need to submit" },
+  { icon: "🎓", title: "Admission Eligibility", desc: "Minimum marks and groups for each program",
+    q: "What are the eligibility requirements (minimum percentage and groups) for Indus University programs?" },
+  { icon: "📚", title: "Degree Programs", desc: "Programs offered and their entry requirements",
+    q: "Which undergraduate programs does Indus University offer?" },
+  { icon: "💰", title: "Scholarships & Fees", desc: "Fee per credit hour and available scholarships",
+    q: "What are the fees and which scholarships are available?" },
+  { icon: "📋", title: "Required Documents", desc: "Documents to submit with the admission form",
+    q: "Which documents do I need to submit for admission?" },
 ];
+
+type SpeechRec = { lang: string; interimResults: boolean; start: () => void; stop: () => void;
+  onresult: ((e: { results: { 0: { transcript: string } }[] }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
+const SpeechAPI: (new () => SpeechRec) | undefined =
+  (window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec }).SpeechRecognition ??
+  (window as unknown as { webkitSpeechRecognition?: new () => SpeechRec }).webkitSpeechRecognition;
 
 type HistoryRow = { conversation_id: string; role: "user" | "assistant"; content: string; created_at: string;
   sources: { title: string; page?: number | null }[] };
@@ -40,6 +50,24 @@ export default function AiChat() {
   const [typing, setTyping] = useState(false);
   const [activeSession, setActiveSession] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [search, setSearch] = useState("");
+  const [showSessions, setShowSessions] = useState(false);
+  const [listening, setListening] = useState(false);
+  const recRef = useRef<SpeechRec | null>(null);
+
+  const toggleMic = () => {
+    if (!SpeechAPI) return;
+    if (listening) { recRef.current?.stop(); return; }
+    const rec = new SpeechAPI();
+    rec.lang = "en-PK";
+    rec.interimResults = false;
+    rec.onresult = (e) => setInput((prev) => `${prev ? `${prev} ` : ""}${e.results[0][0].transcript}`);
+    rec.onend = () => setListening(false);
+    rec.onerror = () => setListening(false);
+    recRef.current = rec;
+    setListening(true);
+    rec.start();
+  };
   const location = useLocation();
   const me = getSession();
   const initials = (me?.name ?? "S").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
@@ -57,7 +85,9 @@ export default function AiChat() {
     else if (c) c.at = h.created_at;
   }
   const sessions: { label: string; items: { id: string; title: string }[] }[] = [];
-  for (const c of [...convs.values()].sort((x, y) => y.at.localeCompare(x.at))) {
+  const term = search.trim().toLowerCase();
+  const matching = (id: string) => !term || history.some((h) => h.conversation_id === id && h.content.toLowerCase().includes(term));
+  for (const c of [...convs.values()].filter((c) => matching(c.id)).sort((x, y) => y.at.localeCompare(x.at))) {
     const label = dayLabel(c.at);
     let g = sessions.find((x) => x.label === label);
     if (!g) { g = { label, items: [] }; sessions.push(g); }
@@ -65,6 +95,7 @@ export default function AiChat() {
   }
 
   const openSession = (id: string) => {
+    setShowSessions(false);
     setActiveSession(id);
     setMessages(history.filter((h) => h.conversation_id === id).map((h, i) => ({
       id: i, role: h.role, text: h.role === "assistant" ? withSources(h.content, h.sources) : h.content,
@@ -109,9 +140,10 @@ export default function AiChat() {
   const showWelcome = messages.length === 0;
 
   return (
-    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', sans-serif", background: "#f0f4ff" }}>
+    <div style={{ display: "flex", height: "100dvh", fontFamily: "'Inter', sans-serif", background: "#f0f4ff", position: "relative" }}>
+      {showSessions && <div className="chat-backdrop" onClick={() => setShowSessions(false)} />}
       {/* Left sidebar */}
-      <div style={{
+      <div className={`chat-sidebar${showSessions ? " open" : ""}`} style={{
         width: 240, background: "#fff", borderRight: "1px solid #e5eaf5",
         display: "flex", flexDirection: "column", flexShrink: 0,
       }}>
@@ -130,7 +162,7 @@ export default function AiChat() {
         {/* New chat */}
         <div style={{ padding: "12px 12px 8px" }}>
           <button
-            onClick={() => { setMessages([]); setActiveSession(null); }}
+            onClick={() => { setMessages([]); setActiveSession(null); setShowSessions(false); }}
             style={{
               width: "100%", padding: "9px 14px",
               background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
@@ -150,6 +182,7 @@ export default function AiChat() {
             </svg>
             <input
               placeholder="Search conversations..."
+              value={search} onChange={(e) => setSearch(e.target.value)}
               style={{
                 width: "100%", padding: "7px 10px 7px 30px",
                 border: "1px solid #e5eaf5", borderRadius: "8px",
@@ -178,7 +211,7 @@ export default function AiChat() {
                     display: "flex", alignItems: "center", gap: "8px",
                     color: activeSession === id ? "#2563eb" : "#475569",
                     fontSize: "12.5px", fontWeight: activeSession === id ? 500 : 400,
-                    transition: "all 0.15s",
+                    transition: "all 0.15s", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis",
                   }}
                 >
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -191,53 +224,28 @@ export default function AiChat() {
           ))}
         </div>
 
-        {/* Auto communication status */}
-        <div style={{
-          borderTop: "1px solid #f1f5f9", padding: "12px",
-          background: "#fafbff",
-        }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
-            <span style={{ fontSize: "11px", color: "#475569", fontWeight: 600 }}>Auto Communication</span>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="6 9 12 15 18 9"/>
-            </svg>
-          </div>
-          {[
-            { label: "Phone Call", status: "Sent", color: "#22c55e" },
-            { label: "Email", status: "Sent", color: "#22c55e" },
-            { label: "SMS", status: "Sent", color: "#22c55e" },
-            { label: "WhatsApp", status: "Pending", color: "#f59e0b" },
-          ].map(c => (
-            <div key={c.label} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "3px 0" }}>
-              <span style={{ fontSize: "11.5px", color: "#64748b" }}>{c.label}</span>
-              <span style={{ fontSize: "11px", color: c.color, fontWeight: 600 }}>● {c.status}</span>
-            </div>
-          ))}
-        </div>
       </div>
 
       {/* Main chat area */}
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0 }}>
         {/* Header */}
         <div style={{
           background: "#fff", borderBottom: "1px solid #e5eaf5",
-          padding: "0 24px", height: 60,
+          padding: "0 clamp(10px, 3vw, 24px)", height: 60, gap: "8px",
           display: "flex", alignItems: "center", justifyContent: "space-between",
         }}>
-          <div style={{ textAlign: "center" }}>
+          <button type="button" className="chat-menu-btn" aria-label="Show conversations" onClick={() => setShowSessions(true)}
+            style={{ background: "none", border: "1px solid #e5eaf5", borderRadius: 8, padding: "6px 9px", cursor: "pointer", color: "#2563eb", fontSize: 13, fontWeight: 600 }}>
+            ☰ Chats
+          </button>
+          <div style={{ textAlign: "left", minWidth: 0 }}>
             <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "14px", color: "#1e293b" }}>
               AI Admissions Assistant
             </div>
-            <div style={{ fontSize: "11px", color: "#64748b" }}>Powered by UniAssist AI</div>
+            <div style={{ fontSize: "11px", color: "#64748b" }}>Answers from Indus University information</div>
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-            <button style={{ background: "none", border: "none", cursor: "pointer", padding: "4px" }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/>
-              </svg>
-            </button>
-            <span style={{ fontSize: "12px", color: "#64748b" }}>(0)</span>
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
               <div style={{
                 width: 34, height: 34, borderRadius: "50%",
@@ -245,17 +253,17 @@ export default function AiChat() {
                 display: "flex", alignItems: "center", justifyContent: "center",
                 color: "#fff", fontWeight: 700, fontSize: "12px",
               }}>{initials}</div>
-              <div>
+              <div className="hide-mobile">
                 <div style={{ fontSize: "13px", fontWeight: 600, color: "#1e293b", fontFamily: "'Poppins', sans-serif" }}>{me?.name ?? "Student"}</div>
                 <div style={{ fontSize: "11px", color: "#64748b" }}>Applicant</div>
               </div>
               <button
                 onClick={() => { clearSession(); navigate("/"); }}
-                title="Log out"
+                title="Log out" aria-label="Log out"
                 style={{ background: "none", border: "none", cursor: "pointer", color: "#64748b", padding: "4px" }}
               >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="6 9 12 15 18 9"/>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
                 </svg>
               </button>
             </div>
@@ -263,7 +271,7 @@ export default function AiChat() {
         </div>
 
         {/* Messages */}
-        <div style={{ flex: 1, overflow: "auto", padding: "24px", display: "flex", flexDirection: "column" }}>
+        <div style={{ flex: 1, overflow: "auto", padding: "clamp(12px, 3vw, 24px)", display: "flex", flexDirection: "column" }}>
           {showWelcome ? (
             <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
               <div style={{
@@ -285,7 +293,7 @@ export default function AiChat() {
                 {suggested.map(s => (
                   <button
                     key={s.title}
-                    onClick={() => send(s.title)}
+                    onClick={() => send(s.q)}
                     style={{
                       background: "#fff", border: "1.5px solid #e5eaf5",
                       borderRadius: "12px", padding: "16px",
@@ -321,13 +329,13 @@ export default function AiChat() {
                   }}>
                     {msg.role === "assistant" ? "🎓" : initials[0]}
                   </div>
-                  <div style={{ maxWidth: "70%" }}>
+                  <div style={{ maxWidth: "min(70%, 640px)", minWidth: 0 }}>
                     <div style={{
                       background: msg.role === "user" ? "linear-gradient(135deg,#2563eb,#1d4ed8)" : "#fff",
                       color: msg.role === "user" ? "#fff" : "#334155",
                       border: msg.role === "user" ? "none" : "1px solid #e5eaf5",
                       borderRadius: msg.role === "user" ? "16px 16px 3px 16px" : "16px 16px 16px 3px",
-                      padding: "12px 16px", fontSize: "13.5px", lineHeight: 1.6, whiteSpace: "pre-wrap",
+                      padding: "12px 16px", fontSize: "13.5px", lineHeight: 1.6, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
                       boxShadow: msg.role === "assistant" ? "0 2px 8px rgba(37,99,235,0.05)" : "0 4px 12px rgba(37,99,235,0.25)",
                     }}>{msg.text}</div>
                     <div style={{
@@ -367,7 +375,7 @@ export default function AiChat() {
         {/* Input bar */}
         <div style={{
           background: "#fff", borderTop: "1px solid #e5eaf5",
-          padding: "14px 24px",
+          padding: "12px clamp(10px, 3vw, 24px)",
         }}>
           <div style={{
             display: "flex", alignItems: "center", gap: "10px",
@@ -377,22 +385,24 @@ export default function AiChat() {
           }}
             onFocus={() => {}}
           >
-            <button style={{ background: "none", border: "none", cursor: "pointer", color: "#94a3b8", padding: "4px", display: "flex" }}>
-              📎
-            </button>
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKey}
-              placeholder="Ask anything about university admissions..."
+              placeholder={listening ? "Listening..." : "Ask about Indus University admissions..."}
+              maxLength={2000}
               style={{
-                flex: 1, background: "none", border: "none", outline: "none",
+                flex: 1, minWidth: 0, background: "none", border: "none", outline: "none",
                 fontSize: "14px", color: "#334155", fontFamily: "'Inter', sans-serif",
               }}
             />
-            <button style={{ background: "none", border: "none", cursor: "pointer", color: "#94a3b8", padding: "4px", display: "flex" }}>
-              🎤
-            </button>
+            {SpeechAPI && (
+              <button type="button" onClick={toggleMic} aria-label={listening ? "Stop voice input" : "Speak your question"}
+                title={listening ? "Listening... click to stop" : "Speak your question"}
+                style={{ background: listening ? "#fee2e2" : "none", border: "none", borderRadius: 8, cursor: "pointer", padding: "4px 6px", display: "flex" }}>
+                {listening ? "⏹️" : "🎤"}
+              </button>
+            )}
             <button
               onClick={() => send(input)}
               disabled={!input.trim()}

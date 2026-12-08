@@ -1,22 +1,25 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import AdminLayout from "../../components/AdminLayout";
 import { useApi, formatDate } from "@/lib/useApi";
 
 type CallLog = { id: string; status: string; purpose: string | null; summary: string | null; created_at: string;
   student: { full_name: string | null; phone: string | null } | null };
-const STATUS: Record<string, string> = { completed: "Answered", failed: "Failed", in_progress: "Sent", queued: "No Answer" };
+const STATUS: Record<string, string> = { completed: "Completed", failed: "Failed", in_progress: "In progress", queued: "Queued" };
 
 const typeIcon: Record<string, string> = { Email: "✉️", Call: "📞", SMS: "💬", WhatsApp: "🟢" };
 const statusStyle: Record<string, { bg: string; color: string }> = {
   "Delivered": { bg: "#f0fdf4", color: "#15803d" },
-  "Answered": { bg: "#f0fdf4", color: "#15803d" },
-  "Sent": { bg: "#eff6ff", color: "#1d4ed8" },
+  "Completed": { bg: "#f0fdf4", color: "#15803d" },
+  "In progress": { bg: "#eff6ff", color: "#1d4ed8" },
+  "Queued": { bg: "#fffbeb", color: "#92400e" },
   "Read": { bg: "#f5f3ff", color: "#6d28d9" },
   "No Answer": { bg: "#fffbeb", color: "#92400e" },
   "Failed": { bg: "#fef2f2", color: "#b91c1c" },
 };
 
 export default function CommunicationLogs() {
+  const navigate = useNavigate();
   const [typeFilter, setTypeFilter] = useState("All");
   const { data, loading, error } = useApi<CallLog[]>("/admin/call-logs", []);
   const logs = data.map((c) => ({
@@ -27,7 +30,7 @@ export default function CommunicationLogs() {
     status: STATUS[c.status] ?? c.status,
   }));
 
-  const filtered = logs.filter(l => typeFilter === "All" || l.type === typeFilter);
+  const filtered = logs.filter(l => typeFilter === "All" || l.status === typeFilter);
 
   return (
     <AdminLayout>
@@ -36,16 +39,16 @@ export default function CommunicationLogs() {
           Communication Logs
         </h1>
         <p style={{ fontSize: "13px", color: "#64748b", margin: "0 0 24px" }}>
-          Complete log of all outbound automated communications.
+          Every call made by the AI voice agent, with its result and summary.
         </p>
 
         {/* Stats */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "12px", marginBottom: "24px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px", marginBottom: "24px" }}>
           {[
             { label: "Total Calls", value: String(logs.length), icon: "📤", color: "#2563eb" },
-            { label: "Completed", value: String(logs.filter((l) => l.status === "Answered").length), icon: "✅", color: "#059669" },
+            { label: "Completed", value: String(logs.filter((l) => l.status === "Completed").length), icon: "✅", color: "#059669" },
             { label: "Failed", value: String(logs.filter((l) => l.status === "Failed").length), icon: "❌", color: "#ef4444" },
-            { label: "In Progress / Queued", value: String(logs.filter((l) => l.status === "Sent" || l.status === "No Answer").length), icon: "⏳", color: "#f59e0b" },
+            { label: "In Progress / Queued", value: String(logs.filter((l) => l.status === "In progress" || l.status === "Queued").length), icon: "⏳", color: "#f59e0b" },
           ].map(s => (
             <div key={s.label} style={{
               background: "#fff", borderRadius: "12px",
@@ -60,13 +63,13 @@ export default function CommunicationLogs() {
 
         {/* Compose button + filters */}
         <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "16px", flexWrap: "wrap" }}>
-          <button style={{
+          <button onClick={() => navigate("/admin/calls")} style={{
             padding: "9px 20px", background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
             color: "#fff", border: "none", borderRadius: "9px",
             fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px", cursor: "pointer",
-          }}>+ Compose Message</button>
+          }}>📞 Start a Call</button>
           <div style={{ flex: 1 }} />
-          {["All", "Call"].map(f => (
+          {["All", "Completed", "In progress", "Failed"].map(f => (
             <button key={f} onClick={() => setTypeFilter(f)} style={{
               padding: "7px 14px", borderRadius: "8px",
               border: "1.5px solid",
@@ -75,7 +78,7 @@ export default function CommunicationLogs() {
               color: typeFilter === f ? "#fff" : "#475569",
               fontSize: "12.5px", fontWeight: typeFilter === f ? 600 : 400,
               cursor: "pointer", fontFamily: "'Inter', sans-serif",
-            }}>{typeIcon[f] || "📋"} {f}</button>
+            }}>{f}</button>
           ))}
         </div>
 

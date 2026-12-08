@@ -1,27 +1,32 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import LoginPage from "./pages/LoginPage";
-import StudentDashboard from "./pages/student/StudentDashboard";
-import CheckEligibility from "./pages/student/CheckEligibility";
-import ExplorePrograms from "./pages/student/ExplorePrograms";
-import FeeStructure from "./pages/student/FeeStructure";
-import AdmissionDeadlines from "./pages/student/AdmissionDeadlines";
-import Scholarships from "./pages/student/Scholarships";
-import RequiredDocuments from "./pages/student/RequiredDocuments";
-import AiChat from "./pages/student/AiChat";
-import AdminDashboard from "./pages/admin/AdminDashboard";
-import Applications from "./pages/admin/Applications";
-import CommunicationLogs from "./pages/admin/CommunicationLogs";
-import AutomatedCalls from "./pages/admin/AutomatedCalls";
-import RAGDataSources from "./pages/admin/RAGDataSources";
-import AIManagement from "./pages/admin/AIManagement";
-import AdminSettings from "./pages/admin/AdminSettings";
-import NatureParallax from "./pages/NatureParallax";
-import AdminMagicLink from "./pages/AdminMagicLink";
+const StudentDashboard = lazy(() => import("./pages/student/StudentDashboard"));
+const CheckEligibility = lazy(() => import("./pages/student/CheckEligibility"));
+const ExplorePrograms = lazy(() => import("./pages/student/ExplorePrograms"));
+const FeeStructure = lazy(() => import("./pages/student/FeeStructure"));
+const AdmissionDeadlines = lazy(() => import("./pages/student/AdmissionDeadlines"));
+const Scholarships = lazy(() => import("./pages/student/Scholarships"));
+const RequiredDocuments = lazy(() => import("./pages/student/RequiredDocuments"));
+const AiChat = lazy(() => import("./pages/student/AiChat"));
+const MyApplications = lazy(() => import("./pages/student/MyApplications"));
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const Applications = lazy(() => import("./pages/admin/Applications"));
+const CommunicationLogs = lazy(() => import("./pages/admin/CommunicationLogs"));
+const AutomatedCalls = lazy(() => import("./pages/admin/AutomatedCalls"));
+const RAGDataSources = lazy(() => import("./pages/admin/RAGDataSources"));
+const AIManagement = lazy(() => import("./pages/admin/AIManagement"));
+const UniversityData = lazy(() => import("./pages/admin/UniversityData"));
+const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
+const NatureParallax = lazy(() => import("./pages/NatureParallax"));
+const AdminMagicLink = lazy(() => import("./pages/AdminMagicLink"));
+const SetPassword = lazy(() => import("./pages/SetPassword"));
 import RequireRole from "./lib/RequireRole";
 
 export default function App() {
   return (
     <BrowserRouter>
+      <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: "#64748b", fontFamily: "Inter, sans-serif" }}>Loading...</div>}>
       <Routes>
         <Route path="/" element={<LoginPage />} />
         <Route path="/student/dashboard" element={<RequireRole role="student"><StudentDashboard /></RequireRole>} />
@@ -31,18 +36,22 @@ export default function App() {
         <Route path="/student/deadlines" element={<AdmissionDeadlines />} />
         <Route path="/student/scholarships" element={<Scholarships />} />
         <Route path="/student/documents" element={<RequiredDocuments />} />
+        <Route path="/student/applications" element={<RequireRole role="student"><MyApplications /></RequireRole>} />
         <Route path="/student/chat" element={<RequireRole role="student"><AiChat /></RequireRole>} />
         <Route path="/admin/magic" element={<AdminMagicLink />} />
+        <Route path="/set-password" element={<SetPassword />} />
         <Route path="/admin/dashboard" element={<RequireRole role="admin"><AdminDashboard /></RequireRole>} />
         <Route path="/admin/applications" element={<RequireRole role="admin"><Applications /></RequireRole>} />
         <Route path="/admin/communication" element={<RequireRole role="admin"><CommunicationLogs /></RequireRole>} />
         <Route path="/admin/calls" element={<RequireRole role="admin"><AutomatedCalls /></RequireRole>} />
         <Route path="/admin/rag" element={<RequireRole role="admin"><RAGDataSources /></RequireRole>} />
         <Route path="/admin/ai" element={<RequireRole role="admin"><AIManagement /></RequireRole>} />
+        <Route path="/admin/data" element={<RequireRole role="admin"><UniversityData /></RequireRole>} />
         <Route path="/admin/settings" element={<RequireRole role="admin"><AdminSettings /></RequireRole>} />
         <Route path="/nature" element={<NatureParallax />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

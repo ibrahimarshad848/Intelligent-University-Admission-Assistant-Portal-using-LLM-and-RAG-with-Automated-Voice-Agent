@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RetellWebClient } from "retell-client-js-sdk";
 import AdminLayout from "../../components/AdminLayout";
 import { useApi, formatDate } from "@/lib/useApi";
@@ -24,6 +24,8 @@ export default function AutomatedCalls() {
   const [active, setActive] = useState<{ name: string; status: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const clientRef = useRef<RetellWebClient | null>(null);
+  // Leaving the page must end a running call, or the microphone stays open.
+  useEffect(() => () => { clientRef.current?.stopCall(); }, []);
   const { data: students } = useApi<Student[]>("/admin/students", []);
   const { data: logs, reload } = useApi<CallLog[]>("/admin/call-logs", []);
   const recentCalls = logs.map((c) => ({
@@ -74,7 +76,7 @@ export default function AutomatedCalls() {
         </p>
 
         {/* Stats */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "12px", marginBottom: "24px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px", marginBottom: "24px" }}>
           {[
             { label: "Total Calls", value: String(logs.length), icon: "📞", color: "#2563eb" },
             { label: "Completed", value: String(done.length), icon: "✅", color: "#059669" },
@@ -129,7 +131,7 @@ export default function AutomatedCalls() {
             {msg && <div style={{ fontSize: "13px", color: "#b91c1c", marginBottom: "12px" }}>{msg}</div>}
             {shown.length === 0 && <div style={{ fontSize: "13px", color: "#94a3b8" }}>No students found.</div>}
             {shown.slice(0, 50).map((st) => (
-              <div key={st.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0", borderBottom: "1px solid #f1f5f9" }}>
+              <div key={st.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap", padding: "10px 0", borderBottom: "1px solid #f1f5f9" }}>
                 <div>
                   <div style={{ fontSize: "13.5px", fontWeight: 600, color: "#1e293b" }}>{st.full_name ?? st.email}</div>
                   <div style={{ fontSize: "12px", color: "#64748b" }}>{st.email} · {st.phone ?? "no phone"}</div>
@@ -156,6 +158,9 @@ export default function AutomatedCalls() {
                 </tr>
               </thead>
               <tbody>
+                {recentCalls.length === 0 && (
+                  <tr><td colSpan={6} style={{ padding: "16px", fontSize: "13px", color: "#94a3b8" }}>No calls yet.</td></tr>
+                )}
                 {recentCalls.map((r, i) => {
                   const os = outcomeStyle[r.outcome] || { bg: "#f8faff", color: "#475569" };
                   return (

@@ -2,30 +2,39 @@
 import json
 from uuid import UUID
 
+from enum import Enum
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from supabase import Client
 
 from ..auth import CurrentUser, require_admin
 from ..db import get_db
+from ..ratelimit import limit
 from ..services import calls, rag
 
 router = APIRouter(tags=["Automated Calls"])
 
 
+class CallPurpose(str, Enum):
+    application_status = "application_status"
+    deadline_reminder = "deadline_reminder"
+    general_help = "general_help"
+
+
 class WebCallRequest(BaseModel):
     student_id: UUID
     application_id: UUID | None = None
-    purpose: str = Field(default="application_status",
-                         description="application_status, deadline_reminder or general_help")
+    purpose: CallPurpose = CallPurpose.application_status
 
 
 @router.post("/admin/calls/web-call", status_code=201)
 def start_web_call(body: WebCallRequest, admin: CurrentUser = Depends(require_admin), db: Client = Depends(get_db)):
     """Returns an access_token. The frontend passes it to RetellWebClient.startCall()."""
+    limit(db, f"webcall:{admin.id}", 15, 3600, "Too many calls this hour (protects the free call credit).")
     return calls.start_web_call(db, str(body.student_id),
                                 str(body.application_id) if body.application_id else None,
-                                body.purpose, admin.id)
+                                body.purpose.value, admin.id)
 
 
 @router.post("/webhooks/retell", status_code=204)
@@ -48,4 +57,5 @@ async def retell_knowledge(request: Request, x_retell_signature: str | None = He
     question = str(args.get("question", "")).strip()
     if not question:
         return {"answer": "Please ask a question."}
+    question = question[:1000]
     return {"answer": rag.answer(db, question)["answer"]}

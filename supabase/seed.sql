@@ -5,8 +5,8 @@
 -- Safe to run more than once (skips rows that already exist).
 
 insert into public.programs (name, code, department, degree_level, duration_years, min_percentage, allowed_groups, required_subjects, description) values
- ('BS Computer Science', 'BSCS', 'Computing', 'undergraduate', 4, 50, '{pre_engineering,pre_medical,ics}', '{Mathematics}', 'Intermediate/A-Level with at least 50%. HSSC Pre-Engineering, Pre-Medical with Additional Mathematics, or DAE.'),
- ('BS Software Engineering', 'BSSE', 'Computing', 'undergraduate', 4, 50, '{pre_engineering,pre_medical,ics}', '{Mathematics}', 'Intermediate/A-Level with at least 50%. HSSC Pre-Engineering, Pre-Medical with Additional Mathematics, or DAE.'),
+ ('BS Computer Science', 'BSCS', 'Computing', 'undergraduate', 4, 50, '{pre_engineering,pre_medical,ics,dae}', '{Mathematics}', 'Intermediate/A-Level with at least 50%. HSSC Pre-Engineering, Pre-Medical with Additional Mathematics, or DAE.'),
+ ('BS Software Engineering', 'BSSE', 'Computing', 'undergraduate', 4, 50, '{pre_engineering,pre_medical,ics,dae}', '{Mathematics}', 'Intermediate/A-Level with at least 50%. HSSC Pre-Engineering, Pre-Medical with Additional Mathematics, or DAE.'),
  ('B.E.Tech Civil', 'BET-CIVIL', 'Engineering Technology', 'undergraduate', 4, 50, '{pre_engineering,pre_medical}', '{}', 'Intermediate/A-Level with at least 50% in Science group. Aptitude test and interview.'),
  ('B.E.Tech Mechanical', 'BET-MECH', 'Engineering Technology', 'undergraduate', 4, 50, '{pre_engineering,pre_medical}', '{}', 'Intermediate/A-Level with at least 50% in Science group. Aptitude test and interview.'),
  ('B.E.Tech Electrical', 'BET-ELEC', 'Engineering Technology', 'undergraduate', 4, 50, '{pre_engineering,pre_medical}', '{}', 'Intermediate/A-Level with at least 50% in Science group. Aptitude test and interview.'),

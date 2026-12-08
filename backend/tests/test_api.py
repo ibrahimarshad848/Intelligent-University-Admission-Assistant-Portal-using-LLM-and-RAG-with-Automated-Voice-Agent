@@ -183,3 +183,37 @@ def test_ai_errors_become_clear_503():
     with pytest.raises(HTTPException) as e:
         llm._with_retry(boom)
     assert e.value.status_code == 503 and "old-model" in e.value.detail
+
+
+def test_admin_applications_show_eligibility():
+    app_row = {"id": "a1", "status": "pending", "created_at": "2026-12-08T00:00:00Z",
+               "student": {"full_name": "Ali", "academics": [ACADEMICS[0]]},
+               "program": PROGRAMS[0], "documents": []}
+    c, _ = client_as("admin", {"applications": [app_row],
+                               "required_documents": [{"program_id": None}, {"program_id": PROGRAMS[0]["id"]}]})
+    r = c.get("/admin/applications")
+    assert r.status_code == 200
+    row = r.json()[0]
+    assert row["eligibility"]["eligible"] is True
+    assert row["required_documents"] == 2
+
+
+def test_no_upload_after_decision():
+    c, _ = client_as("student", {"applications": [{"id": "a1", "status": "approved"}]})
+    r = c.post("/student/applications/11111111-1111-1111-1111-111111111111/documents",
+               files={"file": ("x.pdf", b"%PDF-1.4 test", "application/pdf")})
+    assert r.status_code == 409
+
+
+def test_system_status_lists_checks():
+    c, _ = client_as("admin", {"rag_sources": [{"id": 1}]})
+    r = c.get("/admin/system-status")
+    assert r.status_code == 200
+    assert {x["label"] for x in r.json()} >= {"Database", "Knowledge Base"}
+
+
+def test_admin_catalogue_list():
+    c, _ = client_as("admin", {"scholarships": [{"id": "x", "name": "Merit", "is_active": False}]})
+    assert c.get("/admin/scholarships").json()[0]["name"] == "Merit"
+    c, _ = client_as("student")
+    assert c.get("/admin/scholarships").status_code == 403

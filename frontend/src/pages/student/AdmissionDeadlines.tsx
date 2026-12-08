@@ -14,11 +14,14 @@ function typeOf(title: string) {
 function groupByMonth(rows: ApiDeadline[]) {
   const out: { month: string; items: { title: string; date: string; daysLeft: number; type: string; color: string; status: string }[] }[] = [];
   for (const r of rows) {
-    const d = new Date(r.event_date);
+    const [y, m, dd] = r.event_date.slice(0, 10).split("-").map(Number);
+    const d = new Date(y, m - 1, dd);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
     const month = d.toLocaleDateString("en-GB", { month: "short", year: "numeric" });
-    const daysLeft = Math.ceil((d.getTime() - Date.now()) / 86400000);
-    const status = daysLeft < 0 ? "Closed" : daysLeft <= 7 ? "Closing Soon" : daysLeft <= 60 ? "Open" : "Upcoming";
-    const color = daysLeft < 0 ? "#ef4444" : daysLeft <= 7 ? "#f59e0b" : daysLeft <= 60 ? "#3b82f6" : "#059669";
+    // whole calendar days, so "today" is 0 and not a fraction
+    const daysLeft = Math.round((d.getTime() - today.getTime()) / 86400000);
+    const status = daysLeft < 0 ? "Passed" : daysLeft <= 7 ? "This Week" : daysLeft <= 30 ? "This Month" : "Later";
+    const color = daysLeft < 0 ? "#94a3b8" : daysLeft <= 7 ? "#f59e0b" : daysLeft <= 30 ? "#3b82f6" : "#059669";
     const title = r.program ? `${r.title} (${r.program.name})` : r.title;
     let g = out.find((x) => x.month === month);
     if (!g) { g = { month, items: [] }; out.push(g); }
@@ -28,10 +31,10 @@ function groupByMonth(rows: ApiDeadline[]) {
 }
 
 const statusColor: Record<string, { bg: string; text: string }> = {
-  "Closed": { bg: "#fee2e2", text: "#b91c1c" },
-  "Closing Soon": { bg: "#fff7ed", text: "#c2410c" },
-  "Open": { bg: "#eff6ff", text: "#1d4ed8" },
-  "Upcoming": { bg: "#f0fdf4", text: "#15803d" },
+  "Passed": { bg: "#f1f5f9", text: "#64748b" },
+  "This Week": { bg: "#fff7ed", text: "#c2410c" },
+  "This Month": { bg: "#eff6ff", text: "#1d4ed8" },
+  "Later": { bg: "#f0fdf4", text: "#15803d" },
 };
 
 const typeIcon: Record<string, string> = {
@@ -45,6 +48,7 @@ export default function AdmissionDeadlines() {
   const navigate = useNavigate();
   const { data, loading, error } = useApi<ApiDeadline[]>("/deadlines?upcoming_only=false", []);
   const deadlines = groupByMonth(data);
+  const all = deadlines.flatMap((g) => g.items);
 
   return (
     <div style={{ minHeight: "100vh", background: "#f0f4ff", fontFamily: "'Inter', sans-serif" }}>
@@ -61,16 +65,16 @@ export default function AdmissionDeadlines() {
           Admission <span style={{ color: "#2563eb" }}>Deadlines</span>
         </h1>
         <p style={{ color: "#64748b", fontSize: "14px", margin: "0 0 28px" }}>
-          Smart calendar tracking all important dates for 2025 admissions cycle.
+          All important admission dates announced by Indus University, with the days left for each.
         </p>
 
         {/* Stats row */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "12px", marginBottom: "28px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "12px", marginBottom: "28px" }}>
           {[
-            { label: "Total Deadlines", value: "24", icon: "📅", color: "#2563eb" },
-            { label: "Closing Soon", value: "3", icon: "⚡", color: "#f59e0b" },
-            { label: "Open Now", value: "8", icon: "✅", color: "#059669" },
-            { label: "Upcoming", value: "13", icon: "🔮", color: "#7c3aed" },
+            { label: "Total Dates", value: String(all.length), icon: "📅", color: "#2563eb" },
+            { label: "This Week", value: String(all.filter((x) => x.status === "This Week").length), icon: "⚡", color: "#f59e0b" },
+            { label: "Coming Up", value: String(all.filter((x) => x.daysLeft > 7).length), icon: "🔮", color: "#7c3aed" },
+            { label: "Passed", value: String(all.filter((x) => x.daysLeft < 0).length), icon: "✅", color: "#64748b" },
           ].map(s => (
             <div key={s.label} style={{
               background: "#fff", borderRadius: "12px",
@@ -102,10 +106,10 @@ export default function AdmissionDeadlines() {
               {month.items.map((item) => {
                 const sc = statusColor[item.status] || { bg: "#f8faff", text: "#475569" };
                 return (
-                  <div key={item.title} style={{
+                  <div key={item.title + item.date} style={{
                     background: "#fff", borderRadius: "12px",
                     border: "1.5px solid #e5eaf5", padding: "16px 20px",
-                    display: "flex", alignItems: "center", gap: "16px",
+                    display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap",
                     boxShadow: "0 2px 8px rgba(37,99,235,0.04)",
                     transition: "all 0.2s",
                   }}
@@ -118,11 +122,11 @@ export default function AdmissionDeadlines() {
                       alignItems: "center", justifyContent: "center", fontSize: "20px", flexShrink: 0,
                     }}>{typeIcon[item.type] || "📅"}</div>
 
-                    <div style={{ flex: 1 }}>
+                    <div style={{ flex: 1, minWidth: 160 }}>
                       <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "14px", color: "#1e293b", marginBottom: "4px" }}>
                         {item.title}
                       </div>
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                         <span style={{ fontSize: "12px", color: "#64748b" }}>📅 {item.date}</span>
                         <span style={{
                           background: sc.bg, color: sc.text,
@@ -137,10 +141,10 @@ export default function AdmissionDeadlines() {
                         fontFamily: "'Poppins', sans-serif", fontWeight: 700,
                         fontSize: "20px", color: item.daysLeft < 0 ? "#94a3b8" : item.color,
                       }}>
-                        {item.daysLeft < 0 ? "—" : `${item.daysLeft}d`}
+                        {item.daysLeft < 0 ? "—" : item.daysLeft === 0 ? "Today" : `${item.daysLeft}d`}
                       </div>
                       <div style={{ fontSize: "11px", color: "#94a3b8" }}>
-                        {item.daysLeft < 0 ? "Passed" : "remaining"}
+                        {item.daysLeft < 0 ? "Passed" : item.daysLeft === 0 ? "" : "remaining"}
                       </div>
                     </div>
                   </div>
