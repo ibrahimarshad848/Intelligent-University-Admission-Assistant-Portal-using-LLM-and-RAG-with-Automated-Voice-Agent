@@ -33,7 +33,8 @@ class FakeDB:
         class T(FakeQuery):
             def insert(self, row):
                 db.inserted.append((name, row))
-                return FakeQuery([{"id": "new", **row}])
+                rows = row if isinstance(row, list) else [row]
+                return FakeQuery([{"id": "new", **r} for r in rows])
 
         return T(self.tables.get(name, []))
 
@@ -156,3 +157,16 @@ def test_admin_link_send_uses_implicit_flow_and_redirect(monkeypatch):
     opts = calls["payload"]["options"]
     assert opts["should_create_user"] is False
     assert opts["email_redirect_to"].endswith("/admin/magic")
+
+
+def test_chat_saves_both_messages_with_sources(monkeypatch):
+    # Supabase fills missing columns in a multi-row insert with NULL, not the default,
+    # so every row must carry the same keys (chat_history.sources is NOT NULL).
+    from app.services import rag
+    monkeypatch.setattr(rag, "answer", lambda db, q, h=None: {"answer": "Fee is PKR 8,500 per credit hour.", "sources": []})
+    c, db = client_as("student")
+    r = c.post("/student/chat", json={"message": "BSCS fee?"})
+    assert r.status_code == 200, r.text
+    (name, rows), = [i for i in db.inserted if i[0] == "chat_history"]
+    assert [set(row) for row in rows] == [set(rows[0])] * 2
+    assert all(row["sources"] is not None for row in rows)
