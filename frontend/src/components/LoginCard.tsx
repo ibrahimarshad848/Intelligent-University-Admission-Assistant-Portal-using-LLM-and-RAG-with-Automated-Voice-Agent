@@ -406,7 +406,7 @@ export default function LoginCard() {
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
             </svg>
             <span style={{ fontFamily: "'Inter'", fontSize: "12px", color: "rgba(252,165,165,0.85)", fontWeight: 500 }}>
-              Admin access — OTP verification required
+              Admin access — sign-in link sent to your email
             </span>
           </div>
 
@@ -441,17 +441,18 @@ export default function LoginCard() {
               onMouseEnter={(e) => { if (adminEmail) { (e.currentTarget).style.transform = "translateY(-1px)"; (e.currentTarget).style.boxShadow = "0 6px 24px rgba(59,130,246,0.45)"; }}}
               onMouseLeave={(e) => { (e.currentTarget).style.transform = "translateY(0)"; (e.currentTarget).style.boxShadow = adminEmail ? "0 4px 18px rgba(37,99,235,0.35)" : "none"; }}
             >
-              {busy ? "Sending..." : "Send OTP to Email"}
+              {busy ? "Sending..." : "Email Me a Sign-in Link"}
             </button>
           ) : (
             <>
               <div>
-                <label style={{ ...labelStyle, textAlign: "center", display: "block" }}>
-                  Enter 6-Digit OTP
-                </label>
-                <p style={{ fontFamily: "'Inter'", fontSize: "12px", color: "rgba(148,197,255,0.55)", textAlign: "center", marginBottom: "12px" }}>
-                  Sent to <strong style={{ color: "rgba(147,197,253,0.8)" }}>{adminEmail}</strong>
+                <p style={{ fontFamily: "'Inter'", fontSize: "13px", color: "rgba(226,238,255,0.85)", textAlign: "center", marginBottom: "6px", lineHeight: 1.5 }}>
+                  We emailed a sign-in link to <strong style={{ color: "rgba(147,197,253,0.9)" }}>{adminEmail}</strong>.
+                  Open the email and click <strong>Sign in</strong>.
                 </p>
+                <label style={{ ...labelStyle, textAlign: "center", display: "block", marginTop: "10px" }}>
+                  Email shows a 6-digit code instead? Enter it here
+                </label>
                 <OtpInput value={otp} onChange={setOtp} />
               </div>
 
@@ -459,17 +460,17 @@ export default function LoginCard() {
               <div style={{ textAlign: "center" }}>
                 {otpTimer > 0 ? (
                   <span style={{ fontFamily: "'Inter'", fontSize: "12.5px", color: "rgba(148,197,255,0.5)" }}>
-                    Resend OTP in <strong style={{ color: "rgba(96,165,250,0.8)" }}>{otpTimer}s</strong>
+                    Resend in <strong style={{ color: "rgba(96,165,250,0.8)" }}>{otpTimer}s</strong>
                   </span>
                 ) : (
                   <button type="button" onClick={handleSendOtp}
                     style={{ fontFamily: "'Inter'", fontSize: "12.5px", color: "rgba(96,165,250,0.85)", background: "none", border: "none", cursor: "pointer", fontWeight: 500, textDecoration: "underline", textUnderlineOffset: "2px" }}>
-                    Resend OTP
+                    Resend email
                   </button>
                 )}
               </div>
 
-              <SignInButton label={busy ? "Verifying..." : "Verify & Sign In"} onClick={handleVerifyOtp} />
+              <SignInButton label={busy ? "Verifying..." : "Verify Code & Sign In"} onClick={handleVerifyOtp} />
             </>
           )}
         </div>

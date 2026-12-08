@@ -65,16 +65,24 @@ def login(body: LoginRequest):
 
 @router.post("/admin/otp/send")
 def admin_send_otp(body: AdminOtpSend, db: Client = Depends(get_db)):
-    """Admins sign in with a 6-digit code sent to their email (no password)."""
+    """Admins sign in without a password: Supabase emails them a one-time sign-in link.
+
+    The link opens <frontend>/admin/magic, which finishes the login. If a custom SMTP
+    template with {{ .Token }} is set up later, the same email also carries a 6-digit
+    code that /auth/admin/otp/verify accepts.
+    """
     email = body.email.lower()
     is_admin = db.table("profiles").select("id").eq("email", email).eq("role", "admin").limit(1).execute().data
     if is_admin:
         try:
-            new_anon_client().auth.sign_in_with_otp({"email": email, "options": {"should_create_user": False}})
+            new_anon_client(implicit=True).auth.sign_in_with_otp({"email": email, "options": {
+                "should_create_user": False,
+                "email_redirect_to": f"{get_settings().frontend_url}/admin/magic",
+            }})
         except Exception as e:  # noqa: BLE001
-            raise HTTPException(429 if "rate" in str(e).lower() else 400, f"Could not send the code: {e}")
+            raise HTTPException(429 if "rate" in str(e).lower() else 400, f"Could not send the email: {e}")
     # Same answer either way, so nobody can find out which emails are admins.
-    return {"message": "If this email belongs to an admin, a 6-digit code has been sent."}
+    return {"message": "If this email belongs to an admin, a sign-in link has been sent. Open your email and click it."}
 
 
 @router.post("/admin/otp/verify")
