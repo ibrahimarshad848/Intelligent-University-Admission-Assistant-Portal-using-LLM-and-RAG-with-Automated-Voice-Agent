@@ -91,7 +91,7 @@ def chat(body: ChatRequest, user: CurrentUser = Depends(require_student), db: Cl
         .eq("conversation_id", conv).order("created_at").execute().data
     result = rag.answer(db, body.message, history)
     db.table("chat_history").insert([
-        {"student_id": user.id, "conversation_id": conv, "role": "user", "content": body.message},
+        {"student_id": user.id, "conversation_id": conv, "role": "user", "content": body.message, "sources": []},
         {"student_id": user.id, "conversation_id": conv, "role": "assistant",
          "content": result["answer"], "sources": result["sources"]},
     ]).execute()
