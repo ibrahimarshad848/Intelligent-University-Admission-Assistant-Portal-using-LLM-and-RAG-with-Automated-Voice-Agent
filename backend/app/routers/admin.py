@@ -219,6 +219,6 @@ def admins(db: Client = Depends(get_db)):
 
 @router.get("/call-logs")
 def call_logs(db: Client = Depends(get_db)):
-    """Filled by the calling agent (next phase)."""
+    """All calls made by the calling agent, newest first."""
     return db.table("call_logs").select("*, student:profiles!call_logs_student_id_fkey(id,full_name,phone)") \
         .order("created_at", desc=True).limit(500).execute().data

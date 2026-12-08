@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     gemini_embedding_model: str = "gemini-embedding-001"
     embedding_dimensions: int = 768  # must match vector(768) in the database
 
+    # Retell AI calling agent (free trial credit only)
+    retell_api_key: str = ""
+    retell_agent_id: str = ""
+
     admin_email_domain: str = ""
     frontend_urls: str = "http://localhost:5173"
 
