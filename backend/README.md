@@ -22,9 +22,11 @@ Indus University Admission Assistant ka server. Saara kaam free hai: Supabase fr
    ```
 5. Browser mein http://localhost:8000/docs kholein. Yahan har API ko button daba kar test kar sakte hain.
 
-## Admin login (6-digit code) ke liye ek setting
+## Admin login (email link)
 
-Supabase dashboard > Authentication > Email Templates > **Magic Link** template mein `{{ .Token }}` likhein (jaise: `Your admin login code is {{ .Token }}`), taake email mein link ki jagah 6-digit code aaye.
+Admin password ke baghair login karta hai: email daalta hai, Supabase "Sign in" link bhejta hai, link `<frontend>/admin/magic` par khulta hai aur dashboard aa jata hai.
+Supabase > Authentication > URL Configuration mein frontend ka address (Site URL aur Redirect URLs, jaise `http://localhost:5173/**`) hona zaroori hai.
+Agar baad mein custom SMTP lagayein aur Magic Link template mein `{{ .Token }}` likhein, to 6-digit code wala raasta bhi chalega.
 
 ## Pehla admin banana
 
