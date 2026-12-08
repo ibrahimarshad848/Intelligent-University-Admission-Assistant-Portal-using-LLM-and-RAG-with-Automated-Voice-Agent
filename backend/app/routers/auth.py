@@ -6,7 +6,7 @@ from ..auth import CurrentUser, get_current_user
 from ..config import get_settings
 from ..db import get_db, new_anon_client
 from ..ratelimit import client_ip, limit
-from ..schemas import (AdminOtpSend, AdminOtpVerify, EmailOnly, LoginRequest, ProfileUpdate, RefreshRequest,
+from ..schemas import (Academics, AdminOtpSend, AdminOtpVerify, EmailOnly, LoginRequest, ProfileUpdate, RefreshRequest,
                        SetPasswordRequest, StudentSignup)
 
 router = APIRouter(prefix="/auth", tags=["Login & Signup"])
@@ -19,7 +19,7 @@ def signup_student(body: StudentSignup, request: Request, db: Client = Depends(g
     email = body.email.lower()
     if db.table("profiles").select("id").eq("email", email).limit(1).execute().data:
         raise HTTPException(409, "An account with this email already exists")
-    if db.table("profiles").select("id").eq("cnic", body.cnic).limit(1).execute().data:
+    if body.cnic and db.table("profiles").select("id").eq("cnic", body.cnic).limit(1).execute().data:
         raise HTTPException(409, "An account with this CNIC / B-Form already exists")
 
     try:
@@ -28,7 +28,7 @@ def signup_student(body: StudentSignup, request: Request, db: Client = Depends(g
             "email": email,
             "password": body.password,
             "options": {
-                "data": {"full_name": body.full_name, "phone": body.phone, "cnic": body.cnic},
+                "data": {"full_name": body.full_name, "phone": body.phone or "", "cnic": body.cnic or ""},
                 "email_redirect_to": f"{get_settings().frontend_url}/?verified=1",
             },
         })
@@ -38,9 +38,10 @@ def signup_student(body: StudentSignup, request: Request, db: Client = Depends(g
         raise HTTPException(400, "Signup failed")
 
     try:
-        db.table("student_academics").insert({
-            "student_id": res.user.id, **body.academics.model_dump(mode="json"),
-        }).execute()
+        if body.academics:
+            db.table("student_academics").insert({
+                "student_id": res.user.id, **body.academics.model_dump(mode="json"),
+            }).execute()
     except Exception as e:  # noqa: BLE001
         db.auth.admin.delete_user(res.user.id)  # undo, so the student can try again
         raise HTTPException(400, f"Could not save academic details: {e}")
@@ -180,4 +181,17 @@ def update_me(body: ProfileUpdate, user: CurrentUser = Depends(get_current_user)
     changes = body.model_dump(exclude_none=True)
     if not changes:
         raise HTTPException(400, "Nothing to update")
+    if changes.get("cnic") and db.table("profiles").select("id").eq("cnic", changes["cnic"]) \
+            .neq("id", user.id).limit(1).execute().data:
+        raise HTTPException(409, "This CNIC / B-Form is already used by another account")
     return db.table("profiles").update(changes).eq("id", user.id).execute().data[0]
+
+
+@router.put("/me/academics")
+def save_academics(body: Academics, user: CurrentUser = Depends(get_current_user), db: Client = Depends(get_db)):
+    """Adds or updates the student's marks, used by the eligibility check.
+    Admins always see the current marks next to each application."""
+    if user.role != "student":
+        raise HTTPException(403, "Only students have academic details")
+    row = {"student_id": user.id, **body.model_dump(mode="json")}
+    return db.table("student_academics").upsert(row, on_conflict="student_id").execute().data[0]

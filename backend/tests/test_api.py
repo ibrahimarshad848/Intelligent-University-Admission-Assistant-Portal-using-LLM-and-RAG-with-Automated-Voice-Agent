@@ -232,3 +232,45 @@ def test_resend_verification_never_reveals_account(monkeypatch):
     c, _ = client_as(None)
     r = c.post("/auth/resend-verification", json={"email": "nobody@example.com"})
     assert r.status_code == 200 and "new link" in r.json()["message"]
+
+
+def test_signup_needs_only_name_email_password(monkeypatch):
+    import app.routers.auth as auth_router
+
+    class Res:
+        class user:  # noqa: N801
+            id = "u1"
+
+    class Anon:
+        class auth:  # noqa: N801
+            @staticmethod
+            def sign_up(_):
+                return Res
+
+    monkeypatch.setattr(auth_router, "new_anon_client", lambda implicit=False: Anon)
+    c, db = client_as(None)
+    r = c.post("/auth/signup/student", json={"full_name": "Ali Khan", "email": "ali@example.com", "password": "abcd1234"})
+    assert r.status_code == 201
+    assert not [t for t, _ in db.inserted if t == "student_academics"]
+
+
+def test_student_saves_marks_in_profile():
+    c, _ = client_as("student", {"student_academics": [ACADEMICS[0]]})
+    r = c.put("/auth/me/academics", json={"highest_education": "intermediate", "inter_group": "dae",
+                                          "matric_marks_obtained": 900, "matric_total_marks": 1100,
+                                          "inter_marks_obtained": 700, "inter_total_marks": 1100})
+    assert r.status_code == 200
+    bad = c.put("/auth/me/academics", json={"highest_education": "intermediate", "inter_group": "ics",
+                                            "matric_marks_obtained": 1200, "matric_total_marks": 1100,
+                                            "inter_marks_obtained": 700, "inter_total_marks": 1100})
+    assert bad.status_code == 422
+    c, _ = client_as("admin")
+    assert c.put("/auth/me/academics", json={"highest_education": "matric", "matric_marks_obtained": 1,
+                                             "matric_total_marks": 2}).status_code == 403
+
+
+def test_voice_call_only_for_students():
+    c, _ = client_as("admin")
+    assert c.post("/student/voice-call").status_code == 403
+    c, _ = client_as(None)
+    assert c.post("/student/voice-call").status_code == 401

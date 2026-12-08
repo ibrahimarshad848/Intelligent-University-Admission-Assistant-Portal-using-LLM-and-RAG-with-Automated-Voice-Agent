@@ -22,8 +22,9 @@ const suggested = [
     q: "Which documents do I need to submit for admission?" },
 ];
 
-type SpeechRec = { lang: string; interimResults: boolean; start: () => void; stop: () => void;
-  onresult: ((e: { results: { 0: { transcript: string } }[] }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
+type SpeechRec = { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void;
+  onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null };
 const SpeechAPI: (new () => SpeechRec) | undefined =
   (window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec }).SpeechRecognition ??
   (window as unknown as { webkitSpeechRecognition?: new () => SpeechRec }).webkitSpeechRecognition;
@@ -55,19 +56,45 @@ export default function AiChat() {
   const [listening, setListening] = useState(false);
   const recRef = useRef<SpeechRec | null>(null);
 
+  // Voice input keeps listening until the student presses stop (or 3 minutes pass).
+  // The browser ends a session after a pause in speech, so it is restarted automatically.
+  const micOn = useRef(false);
+  const micStarted = useRef(0);
+  const spoken = useRef("");
+  const stopMic = () => { micOn.current = false; recRef.current?.stop(); setListening(false); };
   const toggleMic = () => {
     if (!SpeechAPI) return;
-    if (listening) { recRef.current?.stop(); return; }
-    const rec = new SpeechAPI();
-    rec.lang = "en-PK";
-    rec.interimResults = false;
-    rec.onresult = (e) => setInput((prev) => `${prev ? `${prev} ` : ""}${e.results[0][0].transcript}`);
-    rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
-    recRef.current = rec;
+    if (micOn.current) { stopMic(); return; }
+    micOn.current = true;
+    micStarted.current = Date.now();
+    spoken.current = input.trim();
+    const begin = () => {
+      const rec = new SpeechAPI!();
+      rec.lang = "en-PK";
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.onresult = (e) => {
+        let interim = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const t = e.results[i][0].transcript.trim();
+          if (e.results[i].isFinal) spoken.current = `${spoken.current} ${t}`.trim();
+          else interim += ` ${t}`;
+        }
+        setInput(`${spoken.current}${interim}`.trim());
+      };
+      rec.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") stopMic(); };
+      rec.onend = () => {
+        if (micOn.current && Date.now() - micStarted.current < 180000) {
+          try { begin(); } catch { stopMic(); }
+        } else stopMic();
+      };
+      recRef.current = rec;
+      rec.start();
+    };
     setListening(true);
-    rec.start();
+    begin();
   };
+  useEffect(() => () => { micOn.current = false; recRef.current?.stop(); }, []);
   const location = useLocation();
   const me = getSession();
   const initials = (me?.name ?? "S").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
@@ -109,6 +136,8 @@ export default function AiChat() {
 
   const send = async (text: string) => {
     if (!text.trim() || typing) return;
+    if (micOn.current) stopMic();
+    spoken.current = "";
     const userMsg: Message = { id: Date.now(), role: "user", text: text.trim(), time: "Just now" };
     setMessages(prev => [...prev, userMsg]);
     setInput("");

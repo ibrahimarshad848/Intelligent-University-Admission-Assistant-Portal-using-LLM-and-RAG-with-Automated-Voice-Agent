@@ -193,7 +193,7 @@ export default function ExplorePrograms() {
                 </div>
 
                 <div style={{ display: "flex", gap: "10px" }}>
-                  <button onClick={() => navigate("/student/eligibility")} style={{
+                  <button onClick={() => navigate(`/student/eligibility?program=${prog.id}`)} style={{
                     flex: 1, padding: "9px", background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
                     color: "#fff", border: "none", borderRadius: "9px",
                     fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px",
