@@ -29,7 +29,10 @@ def _with_retry(fn, attempts: int = 4):
             if i < attempts - 1 and ("429" in msg or "503" in msg or "RESOURCE_EXHAUSTED" in msg):
                 time.sleep(5 * (i + 1) ** 2)
                 continue
-            raise
+            if isinstance(e, HTTPException):
+                raise
+            # A clear error the app can show, instead of a crash the browser sees as "server not reachable".
+            raise HTTPException(503, f"AI service error: {msg[:300]}") from e
 
 
 def embed(texts: list[str], task_type: str = "RETRIEVAL_DOCUMENT") -> list[list[float]]:
