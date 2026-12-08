@@ -87,3 +87,9 @@ Tests ko Supabase ya Gemini key ki zaroorat nahi.
 
 - Supabase free email: ghante mein sirf kuch emails. Zyada signups ke liye baad mein free SMTP (jaise Brevo free) lagaya ja sakta hai.
 - Gemini free tier: har minute mein limited requests. Backend khud thoda ruk kar dobara koshish karta hai.
+
+## Free hosting (Vercel)
+
+Render ab free plan par bhi card maangta hai, is liye backend bhi Vercel (Hobby, free, card nahi) par chalta hai:
+Vercel project ka Root Directory `backend` rakhein; Vercel `app/main.py` ka `app` khud pehchan leta hai.
+Environment variables wahi hain jo `.env.example` mein hain. Vercel par ek request mein 4.5 MB se badi file upload nahi hoti.
