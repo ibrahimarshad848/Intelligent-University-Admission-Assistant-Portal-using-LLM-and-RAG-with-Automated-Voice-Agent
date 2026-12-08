@@ -8,12 +8,21 @@ from supabase import Client
 from ..auth import CurrentUser, require_student
 from ..config import get_settings
 from ..db import get_db
+from ..ratelimit import limit
 from ..schemas import ApplicationCreate, ChatRequest
 from ..services import eligibility, rag
 
 router = APIRouter(prefix="/student", tags=["Student"])
 DOCS_BUCKET = "student-documents"
 ALLOWED_DOC_TYPES = {"application/pdf", "image/jpeg", "image/png"}
+
+
+_MAGIC = {"application/pdf": (b"%PDF",), "image/png": (b"\x89PNG\r\n\x1a\n",), "image/jpeg": (b"\xff\xd8\xff",)}
+
+
+def _looks_like(data: bytes, content_type: str | None) -> bool:
+    """The browser's file type can be faked; the first bytes of the file cannot."""
+    return any(data.startswith(m) for m in _MAGIC.get(content_type or "", ()))
 
 
 def _academics(db: Client, user_id: str) -> dict:
@@ -64,15 +73,20 @@ def apply(body: ApplicationCreate, user: CurrentUser = Depends(require_student),
 def upload_document(application_id: UUID, file: UploadFile = File(...),
                     required_document_id: UUID | None = Form(None),
                     user: CurrentUser = Depends(require_student), db: Client = Depends(get_db)):
-    app_rows = db.table("applications").select("id").eq("id", str(application_id)) \
+    app_rows = db.table("applications").select("id,status").eq("id", str(application_id)) \
         .eq("student_id", user.id).limit(1).execute().data
     if not app_rows:
         raise HTTPException(404, "Application not found")
+    if app_rows[0].get("status") in ("approved", "rejected"):
+        raise HTTPException(409, "This application has already been decided, so documents can no longer be changed")
+    limit(db, f"upload:{user.id}", 30, 3600, "Too many uploads. Please try again later.")
     if file.content_type not in ALLOWED_DOC_TYPES:
         raise HTTPException(400, "Only PDF, JPG or PNG files are allowed")
-    data = file.file.read()
+    data = file.file.read(get_settings().max_student_file_mb * 1024 * 1024 + 1)
     if len(data) > get_settings().max_student_file_mb * 1024 * 1024:
         raise HTTPException(400, f"File is larger than {get_settings().max_student_file_mb} MB")
+    if not _looks_like(data, file.content_type):
+        raise HTTPException(400, "This file is not a real PDF, JPG or PNG")
 
     path = rag.storage_path(f"{user.id}/{application_id}", file.filename or "document")
     db.storage.from_(DOCS_BUCKET).upload(path, data, {"content-type": file.content_type})
@@ -86,9 +100,11 @@ def upload_document(application_id: UUID, file: UploadFile = File(...),
 @router.post("/chat")
 def chat(body: ChatRequest, user: CurrentUser = Depends(require_student), db: Client = Depends(get_db)):
     """AI Chat: answers only from Indus University data (RAG)."""
+    limit(db, f"chat-min:{user.id}", 8, 60, "You are sending messages too fast. Please wait a minute.")
+    limit(db, f"chat-day:{user.id}", 150, 86400, "Daily chat limit reached. Please come back tomorrow.")
     conv = str(body.conversation_id or uuid4())
     history = db.table("chat_history").select("role,content").eq("student_id", user.id) \
-        .eq("conversation_id", conv).order("created_at").execute().data
+        .eq("conversation_id", conv).order("created_at", desc=True).limit(6).execute().data[::-1]
     result = rag.answer(db, body.message, history)
     db.table("chat_history").insert([
         {"student_id": user.id, "conversation_id": conv, "role": "user", "content": body.message, "sources": []},

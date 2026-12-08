@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import AdminLayout from "../../components/AdminLayout";
 import { api } from "@/lib/api";
+import { useApi } from "@/lib/useApi";
 
 export default function AIManagement() {
   const [temp, setTemp] = useState(0.2);
@@ -11,6 +12,7 @@ export default function AIManagement() {
   const [testInput, setTestInput] = useState("");
   const [testOutput, setTestOutput] = useState("");
   const [testing, setTesting] = useState(false);
+  const { data: status } = useApi<{ label: string; ok: boolean; detail: string }[]>("/admin/system-status", []);
 
   useEffect(() => {
     api<{ system_prompt: string; temperature: number; top_k: number }>("/admin/ai-settings")
@@ -49,7 +51,7 @@ export default function AIManagement() {
         </p>
 
         {/* Stats */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "12px", marginBottom: "24px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px", marginBottom: "24px" }}>
           {[
             { label: "AI Model", value: "Gemini", icon: "💬", color: "#2563eb" },
             { label: "Temperature", value: String(temp), icon: "⚡", color: "#059669" },
@@ -194,24 +196,22 @@ export default function AIManagement() {
               <h3 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "15px", color: "#0f172a", margin: "0 0 14px" }}>
                 🔗 RAG Pipeline Status
               </h3>
-              {[
-                { step: "Query Understanding", status: "Active", ok: true },
-                { step: "Vector Search", status: "Active", ok: true },
-                { step: "Context Retrieval", status: "Active", ok: true },
-                { step: "LLM Generation", status: "Active", ok: true },
-                { step: "Response Validation", status: "Active", ok: true },
-              ].map((s, i) => (
-                <div key={i} style={{
-                  display: "flex", alignItems: "center", justifyContent: "space-between",
-                  padding: "8px 0", borderBottom: i < 4 ? "1px solid #f1f5f9" : "none",
+              {status.length === 0 && <div style={{ fontSize: "12.5px", color: "#94a3b8" }}>Checking...</div>}
+              {status.map((s, i) => (
+                <div key={s.label} style={{
+                  display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px",
+                  padding: "8px 0", borderBottom: i < status.length - 1 ? "1px solid #f1f5f9" : "none",
                 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                    <span style={{ fontSize: "14px" }}>✅</span>
-                    <span style={{ fontSize: "13px", color: "#334155" }}>{s.step}</span>
+                    <span style={{ fontSize: "14px" }}>{s.ok ? "✅" : "⚠️"}</span>
+                    <span style={{ fontSize: "13px", color: "#334155" }}>{s.label}</span>
                   </div>
-                  <span style={{ fontSize: "12px", color: "#22c55e", fontWeight: 600 }}>● {s.status}</span>
+                  <span style={{ fontSize: "12px", color: s.ok ? "#22c55e" : "#d97706", fontWeight: 600 }}>● {s.detail}</span>
                 </div>
               ))}
+              <p style={{ fontSize: "11.5px", color: "#94a3b8", margin: "10px 0 0" }}>
+                How an answer is made: the question is turned into a vector, the closest knowledge chunks are found, and Gemini answers only from them.
+              </p>
             </div>
           </div>
         </div>

@@ -10,10 +10,10 @@ export default function FeeStructure() {
   const navigate = useNavigate();
   const [selected, setSelected] = useState(0);
   const { data, loading, error } = useApi<ApiFee[]>("/fees", []);
-  const programs = data.map((f) => ({
-    name: f.program?.name ?? "Program", level: `${f.program?.department ?? ""} · ${f.academic_year}`, icon: "🎓",
-    tuition: Number(f.semester_fee), hostel: Number(f.admission_fee), semester: Number(f.total_fee ?? 0), lab: 0,
-    total: Number(f.admission_fee) + Number(f.semester_fee),
+  const programs = [...data].sort((a, b) => (a.program?.name ?? "").localeCompare(b.program?.name ?? "")).map((f) => ({
+    name: f.program?.name ?? "Program", level: `${f.program?.department ?? ""} · ${f.academic_year}`,
+    semester: Number(f.semester_fee), registration: Number(f.admission_fee), degree: Number(f.total_fee ?? 0),
+    total: Number(f.admission_fee) + Number(f.semester_fee), notes: f.notes, currency: f.currency || "PKR",
   }));
   const prog = programs[selected] ?? programs[0];
   if (!prog) {
@@ -27,7 +27,7 @@ export default function FeeStructure() {
     );
   }
 
-  const fmt = (n: number) => n === 0 ? "N/A" : `PKR ${n.toLocaleString()}`;
+  const fmt = (n: number) => n === 0 ? "Not set" : `${prog.currency} ${n.toLocaleString("en-PK")}`;
 
   return (
     <div style={{ minHeight: "100vh", background: "#f0f4ff", fontFamily: "'Inter', sans-serif" }}>
@@ -44,38 +44,22 @@ export default function FeeStructure() {
           Fee <span style={{ color: "#2563eb" }}>Structure</span>
         </h1>
         <p style={{ color: "#64748b", fontSize: "14px", margin: "0 0 28px" }}>
-          Detailed tuition, hostel & semester fee breakdown per program.
+          Choose a program to see its first semester cost and the approximate cost of the whole degree.
         </p>
 
-        {/* Program tabs */}
-        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "28px" }}>
-          {programs.map((p, i) => (
-            <button
-              key={p.name}
-              onClick={() => setSelected(i)}
-              style={{
-                display: "flex", alignItems: "center", gap: "8px",
-                padding: "10px 18px", borderRadius: "10px", border: "1.5px solid",
-                borderColor: selected === i ? "#2563eb" : "#e2e8f0",
-                background: selected === i ? "#eff6ff" : "#fff",
-                cursor: "pointer", fontFamily: "'Inter', sans-serif",
-                fontSize: "13.5px", fontWeight: selected === i ? 600 : 400,
-                color: selected === i ? "#2563eb" : "#475569",
-                transition: "all 0.2s",
-              }}
-            >
-              <span>{p.icon}</span> {p.name}
-            </button>
-          ))}
-        </div>
+        {/* Program picker */}
+        <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "6px" }}>Program</label>
+        <select value={selected} onChange={(e) => setSelected(Number(e.target.value))}
+          style={{ width: "100%", maxWidth: 480, padding: "11px 14px", border: "1.5px solid #e2e8f0", borderRadius: "10px", fontSize: "14px", background: "#fff", color: "#1e293b", marginBottom: "24px" }}>
+          {programs.map((p, i) => <option key={p.name} value={i}>{p.name}</option>)}
+        </select>
 
         {/* Fee breakdown */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "20px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px", marginBottom: "20px" }}>
           {[
-            { label: "Semester Fee", value: prog.tuition, icon: "🎓", color: "#2563eb", bg: "#eff6ff" },
-            { label: "Admission Fee (one time)", value: prog.hostel, icon: "🏠", color: "#7c3aed", bg: "#f5f3ff" },
-            { label: "Total Degree Fee", value: prog.semester, icon: "📋", color: "#059669", bg: "#f0fdf4" },
-            { label: "Other Charges", value: prog.lab, icon: "🔬", color: "#d97706", bg: "#fffbeb" },
+            { label: "1st Semester Tuition", value: prog.semester, icon: "🎓", color: "#2563eb", bg: "#eff6ff", sub: "Credit hours of the first semester" },
+            { label: "Registration Fee", value: prog.registration, icon: "🧾", color: "#7c3aed", bg: "#f5f3ff", sub: "Paid every semester" },
+            { label: "Whole Degree Tuition", value: prog.degree, icon: "📋", color: "#059669", bg: "#f0fdf4", sub: "Approximate, all credit hours" },
           ].map((item) => (
             <div key={item.label} style={{
               background: "#fff", borderRadius: "14px",
@@ -95,7 +79,7 @@ export default function FeeStructure() {
               <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "22px", color: item.color }}>
                 {fmt(item.value)}
               </div>
-              <div style={{ fontSize: "12px", color: "#94a3b8", marginTop: "2px" }}>Per semester</div>
+              <div style={{ fontSize: "12px", color: "#94a3b8", marginTop: "2px" }}>{item.sub}</div>
             </div>
           ))}
         </div>
@@ -110,16 +94,16 @@ export default function FeeStructure() {
         }}>
           <div>
             <div style={{ color: "rgba(255,255,255,0.8)", fontSize: "13px", fontWeight: 500, marginBottom: "4px" }}>
-              First Semester Total (Admission + Semester)
+              First Semester Total (Tuition + Registration)
             </div>
             <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "clamp(24px,4vw,34px)", color: "#fff" }}>
-              PKR {prog.total.toLocaleString()}
+              {prog.currency} {prog.total.toLocaleString("en-PK")}
             </div>
             <div style={{ color: "rgba(255,255,255,0.7)", fontSize: "12px", marginTop: "4px" }}>
               {prog.name} · {prog.level}
             </div>
           </div>
-          <div style={{ display: "flex", gap: "10px" }}>
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
             <button
               onClick={() => navigate("/student/scholarships")}
               style={{
@@ -147,7 +131,8 @@ export default function FeeStructure() {
           background: "#fffbeb", border: "1px solid #fde68a",
           borderRadius: "10px", fontSize: "13px", color: "#92400e",
         }}>
-          ⚠️ Fee structures are approximate and subject to change. Always verify with the university's official admissions office before applying.
+          {prog.notes && <div style={{ marginBottom: "6px" }}>ℹ️ {prog.notes}</div>}
+          ⚠️ Fees can change every semester. Always confirm with the Indus University admissions office before paying.
         </div>
       </div>
     </div>

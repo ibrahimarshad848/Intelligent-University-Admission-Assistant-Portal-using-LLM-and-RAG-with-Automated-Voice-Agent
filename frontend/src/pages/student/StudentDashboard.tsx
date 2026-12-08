@@ -9,23 +9,23 @@ const cards = [
     color: "#eff6ff", border: "#bfdbfe", iconBg: "#dbeafe", route: "/student/eligibility",
   },
   {
-    icon: "📚", title: "Explore Programs", desc: "Browse hundreds of degree programs from top universities",
+    icon: "📚", title: "Explore Programs", desc: "All Indus University degree programs with entry requirements",
     color: "#f5f3ff", border: "#ddd6fe", iconBg: "#ede9fe", route: "/student/programs",
   },
   {
-    icon: "💰", title: "Fee Structure", desc: "Detailed tuition, hostel & semester fee breakdown",
+    icon: "💰", title: "Fee Structure", desc: "Per credit hour fee, first semester and total program cost",
     color: "#f0fdf4", border: "#bbf7d0", iconBg: "#dcfce7", route: "/student/fees",
   },
   {
-    icon: "📅", title: "Admission Deadlines", desc: "Smart calendar reminders for all admission dates",
+    icon: "📅", title: "Admission Deadlines", desc: "Form, entry test and semester start dates",
     color: "#fff7ed", border: "#fed7aa", iconBg: "#ffedd5", route: "/student/deadlines",
   },
   {
-    icon: "🏆", title: "Scholarships", desc: "Merit-based, need-based & government scholarships",
+    icon: "🏆", title: "Scholarships", desc: "Merit, need-based, Hafiz-e-Quran, sports and sibling discounts",
     color: "#fefce8", border: "#fde68a", iconBg: "#fef9c3", route: "/student/scholarships",
   },
   {
-    icon: "📋", title: "Required Documents", desc: "Complete checklist for every admission stage",
+    icon: "📋", title: "Required Documents", desc: "Checklist of documents to bring with your form",
     color: "#f0fdfa", border: "#99f6e4", iconBg: "#ccfbf1", route: "/student/documents",
   },
 ];
@@ -46,7 +46,7 @@ type DashboardData = {
 const trendingQ = [
   "What is the minimum percentage for engineering programs?",
   "When is the admission test?",
-  "Is there a hostel facility?",
+  "Which documents do I need to bring?",
 ];
 
 export default function StudentDashboard() {
@@ -58,12 +58,14 @@ export default function StudentDashboard() {
     time: "Just now",
   }];
   const latestNotices = (data?.applications ?? []).map((a) => ({
-    title: `${a.program?.name ?? "Application"}: ${a.status.replace("_", " ")}`,
+    key: a.id,
+    title: `${a.program?.name ?? "Application"}: ${a.status === "pending" ? "submitted" : a.status.replace("_", " ")}`,
     time: timeAgo(a.created_at),
-    urgent: a.status === "rejected" || a.status === "pending",
+    urgent: a.status === "rejected",
   }));
   const deadlines = (data?.upcoming_deadlines ?? []).slice(0, 3).map((d) => {
-    const daysLeft = Math.max(0, Math.ceil((new Date(d.event_date).getTime() - Date.now()) / 86400000));
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const daysLeft = Math.max(0, Math.round((new Date(`${d.event_date}T00:00:00`).getTime() - today.getTime()) / 86400000));
     return { title: d.title, date: formatDate(d.event_date), daysLeft,
              color: daysLeft <= 14 ? "#ef4444" : daysLeft <= 35 ? "#f59e0b" : "#3b82f6" };
   });
@@ -105,7 +107,7 @@ export default function StudentDashboard() {
             Welcome Back, {firstName} 👋
           </h1>
           <p style={{ color: "rgba(255,255,255,0.8)", fontSize: "14px", margin: "0 0 20px", maxWidth: 480 }}>
-            Pakistan's AI-powered university admissions assistant. Explore programs, check eligibility, find scholarships — all in one place.
+            Indus University's AI admissions assistant. Explore programs, check your eligibility, apply and track your application, all in one place.
           </p>
 
           <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
@@ -126,6 +128,7 @@ export default function StudentDashboard() {
               ✨ Start AI Chat
             </button>
             <button
+              onClick={() => navigate("/student/applications")}
               style={{
                 display: "flex", alignItems: "center", gap: "8px",
                 background: "rgba(255,255,255,0.15)", color: "#fff",
@@ -301,11 +304,11 @@ export default function StudentDashboard() {
               padding: "16px",
             }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px" }}>
-                <h4 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px", color: "#1e293b", margin: 0 }}>
+                <h4 onClick={() => navigate("/student/applications")} style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px", color: "#1e293b", margin: 0, cursor: "pointer" }}>
                   🔔 My Applications
                 </h4>
                 <span style={{
-                  background: "#ef4444", color: "#fff",
+                  background: "#2563eb", color: "#fff",
                   borderRadius: "12px", padding: "1px 7px", fontSize: "11px", fontWeight: 700,
                 }}>{latestNotices.length}</span>
               </div>
@@ -315,7 +318,7 @@ export default function StudentDashboard() {
                 </div>
               )}
               {latestNotices.map((n) => (
-                <div key={n.title} style={{
+                <div key={n.key} onClick={() => navigate("/student/applications")} style={{ cursor: "pointer",
                   display: "flex", gap: "8px", alignItems: "flex-start",
                   padding: "8px 0", borderBottom: "1px solid #f1f5f9",
                 }}>
@@ -343,15 +346,15 @@ export default function StudentDashboard() {
               </h4>
               {deadlines.length === 0 && <div style={{ fontSize: "12.5px", color: "#94a3b8" }}>No upcoming deadlines.</div>}
               {deadlines.map((d) => (
-                <div key={d.title} style={{ marginBottom: "12px" }}>
+                <div key={d.title + d.date} style={{ marginBottom: "12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
                     <div style={{ fontSize: "12px", color: "#334155", fontWeight: 500 }}>{d.title}</div>
-                    <span style={{ fontSize: "12px", color: d.color, fontWeight: 700 }}>{d.daysLeft}d</span>
+                    <span style={{ fontSize: "12px", color: d.color, fontWeight: 700 }}>{d.daysLeft === 0 ? "Today" : `${d.daysLeft}d`}</span>
                   </div>
                   <div style={{ fontSize: "11px", color: "#94a3b8", marginBottom: "5px" }}>📅 {d.date}</div>
                   <div style={{ height: "4px", background: "#f1f5f9", borderRadius: "2px", overflow: "hidden" }}>
                     <div style={{
-                      height: "100%", width: `${Math.max(5, 100 - d.daysLeft)}%`,
+                      height: "100%", width: `${Math.max(5, 100 - Math.min(100, d.daysLeft))}%`,
                       background: d.color, borderRadius: "2px",
                       transition: "width 0.4s ease",
                     }} />
@@ -368,7 +371,7 @@ export default function StudentDashboard() {
               padding: "16px",
             }}>
               <h4 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px", color: "#1e293b", margin: "0 0 12px" }}>
-                🔥 Trending Questions
+                💡 Popular Questions
               </h4>
               {trendingQ.map((q, i) => (
                 <div

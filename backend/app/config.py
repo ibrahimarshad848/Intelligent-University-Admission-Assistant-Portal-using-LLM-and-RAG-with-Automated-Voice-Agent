@@ -14,6 +14,8 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_chat_model: str = "gemini-3.5-flash-lite"
+    # Tried in order if the main model is retired or overloaded (comma separated).
+    gemini_fallback_models: str = "gemini-flash-lite-latest,gemini-flash-latest,gemini-3.8-flash"
     gemini_embedding_model: str = "gemini-embedding-001"
     embedding_dimensions: int = 768  # must match vector(768) in the database
 
@@ -24,8 +26,8 @@ class Settings(BaseSettings):
     admin_email_domain: str = ""
     frontend_urls: str = "http://localhost:5173"
 
-    max_student_file_mb: int = 5
-    max_rag_file_mb: int = 20
+    max_student_file_mb: int = 4  # Vercel free plan: request body up to 4.5 MB
+    max_rag_file_mb: int = 4  # Vercel's free plan accepts request bodies up to 4.5 MB
 
     @property
     def cors_origins(self) -> list[str]:

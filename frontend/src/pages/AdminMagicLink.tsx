@@ -25,6 +25,7 @@ export default function AdminMagicLink() {
     window.history.replaceState(null, "", window.location.pathname);
 
     const token = params.get("access_token");
+    const refresh = params.get("refresh_token") ?? undefined;
     if (!token) {
       const why = params.get("error_description")?.replace(/\+/g, " ");
       setError(why ? `${why}. Please request a new sign-in link.` : "This sign-in link is not valid. Please request a new one.");
@@ -33,14 +34,14 @@ export default function AdminMagicLink() {
 
     (async () => {
       try {
-        saveSession({ token, role: "admin", name: null, email: "" }, true);
+        saveSession({ token, refresh, role: "admin", name: null, email: "" }, true);
         const me = await api<Me>("/auth/me");
         if (me.profile.role !== "admin") {
           clearSession();
           setError("This account is not an admin.");
           return;
         }
-        saveSession({ token, role: "admin", name: me.profile.full_name, email: me.profile.email }, true);
+        saveSession({ token, refresh, role: "admin", name: me.profile.full_name, email: me.profile.email }, true);
         navigate("/admin/dashboard", { replace: true });
       } catch (e) {
         clearSession();
@@ -50,7 +51,7 @@ export default function AdminMagicLink() {
   }, [navigate]);
 
   return (
-    <div style={{ width: "100vw", height: "100vh", position: "relative", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+    <div style={{ width: "100%", minHeight: "100dvh", position: "relative", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
       <AnimatedBackground />
       <div style={{
         position: "relative", zIndex: 10, width: "min(420px, 90vw)", padding: "28px",

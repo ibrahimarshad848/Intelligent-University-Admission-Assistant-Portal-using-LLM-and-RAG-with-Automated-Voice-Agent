@@ -12,7 +12,10 @@ from ..config import get_settings
 from ..db import get_db
 from ..schemas import (AdminInvite, AiSettingsUpdate, AiTestRequest, ApplicationReview, ApplicationStatus,
                        DeadlineIn, FeeIn, ProgramIn, RagUrlSource, RequiredDocumentIn, ScholarshipIn)
+from ..ratelimit import limit
 from ..services import rag
+from ..services.eligibility import check_program
+from ..services.text_extract import check_public_url
 
 router = APIRouter(prefix="/admin", tags=["Admin"], dependencies=[Depends(require_admin)])
 
@@ -49,6 +52,28 @@ def dashboard(db: Client = Depends(get_db)):
     }
 
 
+@router.get("/system-status")
+def system_status(db: Client = Depends(get_db)):
+    """Real, cheap checks (no paid or slow external calls)."""
+    s = get_settings()
+    try:
+        ready = _count(db, "rag_sources", status="ready")
+        failed = _count(db, "rag_sources", status="failed")
+        db_ok = True
+    except Exception:  # noqa: BLE001
+        ready = failed = 0
+        db_ok = False
+    return [
+        {"label": "Database", "ok": db_ok, "detail": "Connected" if db_ok else "Not reachable"},
+        {"label": "AI Engine (Gemini)", "ok": bool(s.gemini_api_key),
+         "detail": "Key set" if s.gemini_api_key else "Key missing"},
+        {"label": "Knowledge Base", "ok": ready > 0 and failed == 0,
+         "detail": f"{ready} ready" + (f", {failed} failed" if failed else "") if ready or failed else "No sources"},
+        {"label": "Voice Agent (Retell)", "ok": bool(s.retell_api_key and s.retell_agent_id),
+         "detail": "Configured" if s.retell_api_key and s.retell_agent_id else "Not configured"},
+    ]
+
+
 @router.get("/top-questions")
 def top_questions(limit: int = 5, db: Client = Depends(get_db)):
     """Most asked student questions (from the latest 500 chat messages)."""
@@ -68,8 +93,8 @@ def top_questions(limit: int = 5, db: Client = Depends(get_db)):
 def students(q: str | None = None, db: Client = Depends(get_db)):
     query = db.table("profiles").select("id,full_name,email,phone,cnic,created_at,academics:student_academics(*)") \
         .eq("role", "student").order("created_at", desc=True)
-    if q:
-        safe = q.replace(",", " ").strip()
+    safe = "".join(ch for ch in (q or "") if ch.isalnum() or ch in " @.+-_")[:60].strip()
+    if safe:
         query = query.or_(f"full_name.ilike.%{safe}%,email.ilike.%{safe}%,cnic.ilike.%{safe}%")
     return query.limit(500).execute().data
 
@@ -79,14 +104,26 @@ def students(q: str | None = None, db: Client = Depends(get_db)):
 def applications(status: ApplicationStatus | None = None, program_id: UUID | None = None,
                  db: Client = Depends(get_db)):
     query = db.table("applications").select(
-        "*, student:profiles!applications_student_id_fkey(id,full_name,email,phone,cnic),"
-        " program:programs(id,name,department), documents:uploaded_documents(*)"
+        "*, student:profiles!applications_student_id_fkey(id,full_name,email,phone,cnic,"
+        "academics:student_academics(highest_education,inter_group,inter_percentage,matric_percentage)),"
+        " program:programs(id,name,department,min_percentage,allowed_groups,is_active),"
+        " documents:uploaded_documents(*)"
     ).order("created_at", desc=True)
     if status:
         query = query.eq("status", status.value)
     if program_id:
         query = query.eq("program_id", str(program_id))
-    return query.limit(500).execute().data
+    rows = query.limit(500).execute().data
+    required = db.table("required_documents").select("program_id").eq("is_mandatory", True).execute().data
+    for r in rows:
+        # The same check the student saw, re-run on today's criteria, so the reviewer sees if the marks match.
+        student = r.get("student") or {}
+        acad = student.get("academics")
+        acad = (acad[0] if acad else None) if isinstance(acad, list) else acad
+        r["eligibility"] = check_program(acad, r["program"]) if acad and r.get("program") else None
+        pid = (r.get("program") or {}).get("id")
+        r["required_documents"] = sum(1 for d in required if d["program_id"] in (None, pid))
+    return rows
 
 
 @router.patch("/applications/{application_id}")
@@ -120,6 +157,11 @@ def _partial(model: type[BaseModel]) -> type[BaseModel]:
 
 def _crud(path: str, table: str, model: type[BaseModel]):
     patch_model = _partial(model)
+
+    @router.get(f"/{path}", name=f"list_{table}")
+    def list_all(db: Client = Depends(get_db)):
+        """Everything, inactive and past rows included, for the admin editor."""
+        return db.table(table).select("*").order("created_at", desc=True).limit(1000).execute().data
 
     @router.post(f"/{path}", status_code=201, name=f"create_{table}")
     def create(body: model, db: Client = Depends(get_db)):  # type: ignore[valid-type]
@@ -157,7 +199,7 @@ def add_rag_file(background: BackgroundTasks, file: UploadFile = File(...), titl
     name = file.filename or "file"
     if not name.lower().endswith((".pdf", ".txt", ".md", ".docx")):
         raise HTTPException(400, "Only PDF, Word (.docx), .txt or .md files")
-    data = file.file.read()
+    data = file.file.read(get_settings().max_rag_file_mb * 1024 * 1024 + 1)
     if len(data) > get_settings().max_rag_file_mb * 1024 * 1024:
         raise HTTPException(400, f"File is larger than {get_settings().max_rag_file_mb} MB")
     path = rag.storage_path("sources", name)
@@ -171,8 +213,7 @@ def add_rag_file(background: BackgroundTasks, file: UploadFile = File(...), titl
 @router.post("/rag/sources/url", status_code=201)
 def add_rag_url(body: RagUrlSource, background: BackgroundTasks,
                 admin: CurrentUser = Depends(require_admin), db: Client = Depends(get_db)):
-    if not body.url.startswith(("http://", "https://")):
-        raise HTTPException(400, "Link must start with http:// or https://")
+    check_public_url(body.url)
     row = db.table("rag_sources").insert({"title": body.title, "source_type": "url",
                                           "url": body.url, "uploaded_by": admin.id}).execute().data[0]
     _ingest(background, db, row["id"])
@@ -209,7 +250,8 @@ def update_ai_settings(body: AiSettingsUpdate, admin: CurrentUser = Depends(requ
 
 
 @router.post("/ai-settings/test")
-def test_ai(body: AiTestRequest, db: Client = Depends(get_db)):
+def test_ai(body: AiTestRequest, admin: CurrentUser = Depends(require_admin), db: Client = Depends(get_db)):
+    limit(db, f"ai-test:{admin.id}", 20, 60, "Too many test questions. Please wait a minute.")
     return rag.answer(db, body.question)
 
 

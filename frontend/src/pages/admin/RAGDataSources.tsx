@@ -42,6 +42,7 @@ export default function RAGDataSources() {
     if (!files?.length) return;
     setMsg(null);
     for (const f of Array.from(files)) {
+      if (f.size > 4 * 1024 * 1024) { setMsg(`⚠️ ${f.name} is larger than 4 MB.`); continue; }
       const form = new FormData();
       form.append("file", f);
       form.append("title", f.name.replace(/\.[^.]+$/, ""));
@@ -54,14 +55,15 @@ export default function RAGDataSources() {
   };
 
   const addUrl = async () => {
-    if (!url) return;
+    if (!/^https?:\/\/\S+\.\S+/.test(url.trim())) { setMsg("⚠️ Enter a full web address starting with https://"); return; }
     try {
-      await api("/admin/rag/sources/url", { method: "POST", json: { title: url.replace(/^https?:\/\//, "").slice(0, 60), url } });
+      await api("/admin/rag/sources/url", { method: "POST", json: { title: url.trim().replace(/^https?:\/\//, "").slice(0, 60), url: url.trim() } });
       setUrl(""); setMsg("✅ Link added. Processing started."); void reload();
     } catch (e) { setMsg(`⚠️ ${(e as Error).message}`); }
   };
 
   const act = async (id: string, kind: "sync" | "delete") => {
+    if (kind === "delete" && !window.confirm("Delete this source? The AI will stop using it.")) return;
     try {
       if (kind === "sync") await api(`/admin/rag/sources/${id}/reprocess`, { method: "POST" });
       else await api(`/admin/rag/sources/${id}`, { method: "DELETE" });
@@ -76,7 +78,11 @@ export default function RAGDataSources() {
           <h1 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "22px", color: "#0f172a", margin: 0 }}>
             RAG Data Sources
           </h1>
-          <button onClick={() => { data.forEach((x) => void act(x.id, "sync")); }} style={{
+          <button onClick={async () => {
+            // one at a time, so the free AI quota is not hit by many sources at once
+            for (const x of data) { try { await api(`/admin/rag/sources/${x.id}/reprocess`, { method: "POST" }); } catch { /* shown per source */ } }
+            setMsg("✅ Re-indexing started for all sources."); void reload();
+          }} style={{
             padding: "10px 20px", background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
             color: "#fff", border: "none", borderRadius: "10px",
             fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px", cursor: "pointer",
@@ -127,7 +133,7 @@ export default function RAGDataSources() {
                 Drop files to upload
               </div>
               <div style={{ fontSize: "13px", color: "#64748b", marginBottom: "14px" }}>
-                Supports PDF, Word (.docx), TXT, Markdown (max 20 MB)
+                Supports PDF, Word (.docx), TXT, Markdown (max 4 MB each)
               </div>
               <input ref={fileRef} type="file" multiple accept=".pdf,.docx,.txt,.md" style={{ display: "none" }}
                 onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />

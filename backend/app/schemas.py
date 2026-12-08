@@ -17,6 +17,7 @@ class InterGroup(str, Enum):
     pre_engineering = "pre_engineering"
     pre_medical = "pre_medical"
     ics = "ics"
+    dae = "dae"
     commerce = "commerce"
     humanities = "humanities"
     other = "other"
@@ -75,7 +76,22 @@ class StudentSignup(BaseModel):
 
 class LoginRequest(BaseModel):
     email: EmailStr
+    password: str = Field(min_length=1, max_length=200)
+
+
+class EmailOnly(BaseModel):
+    email: EmailStr
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str = Field(min_length=10, max_length=2000)
+
+
+class SetPasswordRequest(BaseModel):
+    access_token: str = Field(min_length=20, max_length=4000)
     password: str
+
+    _password = field_validator("password")(lambda cls, v: check_password(v))
 
 
 class AdminOtpSend(BaseModel):
