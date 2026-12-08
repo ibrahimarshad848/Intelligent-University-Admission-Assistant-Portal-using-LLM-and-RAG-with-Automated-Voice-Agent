@@ -47,7 +47,9 @@ export default function StudentNavbar({ userName }: { userName?: string }) {
           </button>
         )}
 
-        {session && <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+        {session && <div role={session.role === "student" ? "button" : undefined} title={session.role === "student" ? "My Profile" : undefined}
+          onClick={() => { if (session.role === "student") navigate("/student/profile"); }}
+          style={{ display: "flex", alignItems: "center", gap: "8px", cursor: session.role === "student" ? "pointer" : "default" }}>
           <div style={{
             width: 36, height: 36, borderRadius: "50%",
             background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
@@ -60,7 +62,7 @@ export default function StudentNavbar({ userName }: { userName?: string }) {
             <span style={{ fontFamily: "'Inter', sans-serif", fontWeight: 600, fontSize: "13px", color: "#1e293b" }}>
               {userName}
             </span>
-            <span style={{ fontFamily: "'Inter', sans-serif", fontSize: "11px", color: "#64748b" }}>{session?.role === "admin" ? "Admin" : "Student"}</span>
+            <span style={{ fontFamily: "'Inter', sans-serif", fontSize: "11px", color: "#64748b" }}>{session?.role === "admin" ? "Admin" : "My Profile"}</span>
           </div>
         </div>}
 

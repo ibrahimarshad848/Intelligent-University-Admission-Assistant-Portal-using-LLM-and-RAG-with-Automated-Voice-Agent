@@ -28,7 +28,7 @@ def _looks_like(data: bytes, content_type: str | None) -> bool:
 def _academics(db: Client, user_id: str) -> dict:
     rows = db.table("student_academics").select("*").eq("student_id", user_id).limit(1).execute().data
     if not rows:
-        raise HTTPException(400, "Please add your academic details first")
+        raise HTTPException(400, "Please add your marks in My Profile first")
     return rows[0]
 
 

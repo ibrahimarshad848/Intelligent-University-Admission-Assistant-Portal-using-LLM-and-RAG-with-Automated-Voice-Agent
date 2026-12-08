@@ -56,13 +56,13 @@ class Academics(BaseModel):
 class StudentSignup(BaseModel):
     full_name: str = Field(min_length=3, max_length=100)
     email: EmailStr
-    phone: str
-    cnic: str
+    phone: str | None = None  # optional: can be added later in My Profile
+    cnic: str | None = None
     password: str
-    academics: Academics
+    academics: Academics | None = None  # optional: marks are added in My Profile before applying
 
-    _phone = field_validator("phone")(lambda cls, v: normalize_phone(v))
-    _cnic = field_validator("cnic")(lambda cls, v: normalize_cnic(v))
+    _phone = field_validator("phone")(lambda cls, v: normalize_phone(v) if v else None)
+    _cnic = field_validator("cnic")(lambda cls, v: normalize_cnic(v) if v else None)
     _password = field_validator("password")(lambda cls, v: check_password(v))
 
     @field_validator("full_name")
@@ -111,11 +111,17 @@ class AdminInvite(BaseModel):
 class ProfileUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=3, max_length=100)
     phone: str | None = None
+    cnic: str | None = None
 
     @field_validator("phone")
     @classmethod
     def _phone(cls, v):
         return normalize_phone(v) if v else v
+
+    @field_validator("cnic")
+    @classmethod
+    def _cnic(cls, v):
+        return normalize_cnic(v) if v else v
 
 
 # ---------------------------------------------------------------- catalogue

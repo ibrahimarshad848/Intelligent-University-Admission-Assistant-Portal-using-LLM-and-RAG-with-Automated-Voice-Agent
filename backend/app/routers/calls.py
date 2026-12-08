@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
 from supabase import Client
 
-from ..auth import CurrentUser, require_admin
+from ..auth import CurrentUser, require_admin, require_student
 from ..db import get_db
 from ..ratelimit import limit
 from ..services import calls, rag
@@ -35,6 +35,14 @@ def start_web_call(body: WebCallRequest, admin: CurrentUser = Depends(require_ad
     return calls.start_web_call(db, str(body.student_id),
                                 str(body.application_id) if body.application_id else None,
                                 body.purpose.value, admin.id)
+
+
+@router.post("/student/voice-call", status_code=201)
+def student_voice_call(user: CurrentUser = Depends(require_student), db: Client = Depends(get_db)):
+    """A student talks to the AI voice agent from the browser (web call, free Retell credit)."""
+    limit(db, f"student-call-h:{user.id}", 3, 3600, "You can start 3 voice calls per hour. Please try again later.")
+    limit(db, f"student-call-d:{user.id}", 6, 86400, "Daily voice call limit reached. Please use the AI chat or try tomorrow.")
+    return calls.start_web_call(db, user.id, None, CallPurpose.general_help.value, user.id)
 
 
 @router.post("/webhooks/retell", status_code=204)

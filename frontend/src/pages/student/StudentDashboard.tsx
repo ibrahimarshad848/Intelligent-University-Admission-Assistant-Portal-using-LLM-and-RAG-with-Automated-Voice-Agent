@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import VoiceCallButton from "../../components/VoiceCallButton";
 import StudentNavbar from "../../components/StudentNavbar";
 import { useApi, formatDate, timeAgo } from "@/lib/useApi";
 import { getSession } from "@/lib/api";
@@ -140,6 +141,7 @@ export default function StudentDashboard() {
             >
               View Applications →
             </button>
+            <VoiceCallButton style={{ border: "1.5px solid rgba(255,255,255,0.5)" }} />
           </div>
         </div>
 
