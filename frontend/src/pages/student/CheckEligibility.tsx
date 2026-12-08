@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import StudentNavbar from "../../components/StudentNavbar";
 import { useApi } from "@/lib/useApi";
 import { api } from "@/lib/api";
@@ -15,22 +15,31 @@ export default function CheckEligibility() {
   const inter = data?.academics.inter_percentage != null ? String(data.academics.inter_percentage) : "";
   const setMatric = (_: string) => {};
   const setInter = (_: string) => {};
-  const programs = (data?.results ?? []).map((r) => r.program_name);
-  const [program, setProgram] = useState("");
+  const [params] = useSearchParams();
+  const programs = [...(data?.results ?? [])].sort((x, y) => x.program_name.localeCompare(y.program_name));
+  const [program, setProgram] = useState(params.get("program") ?? "");
+  const needsMarks = !!loadError && /marks|academic/i.test(loadError);
   const [applyMsg, setApplyMsg] = useState<string | null>(null);
   const [result, setResult] = useState<null | { eligible: boolean; message: string; programs: string[]; id: string }>(null);
 
-  const check = () => {
-    const r = data?.results.find((x) => x.program_name === program);
+  const check = (id = program) => {
+    const r = data?.results.find((x) => x.program_id === id);
     if (!r) return;
     setApplyMsg(null);
     setResult({
       eligible: r.eligible,
       id: r.program_id,
       message: r.reasons.join(" "),
-      programs: data!.results.filter((x) => x.eligible && x.program_name !== program).map((x) => x.program_name).slice(0, 6),
+      programs: data!.results.filter((x) => x.eligible && x.program_id !== id).map((x) => x.program_name).slice(0, 6),
     });
   };
+
+  // Coming from Explore Programs (?program=<id>): that program is already selected and checked.
+  useEffect(() => {
+    const id = params.get("program");
+    if (data && id && data.results.some((x) => x.program_id === id)) { setProgram(id); check(id); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
 
   const apply = async () => {
     if (!result) return;
@@ -68,12 +77,18 @@ export default function CheckEligibility() {
           Check Your Admission <span style={{ color: "#2563eb" }}>Eligibility</span>
         </h1>
         <p style={{ color: "#64748b", fontSize: "14px", margin: "0 0 32px", lineHeight: 1.6 }}>
-          Your marks from signup are checked against each Indus University program's real admission rules.
+          Your marks from My Profile are checked against each Indus University program's real admission rules.
         </p>
 
         {loadError && (
           <div style={{ background: "#fef2f2", border: "1px solid #fca5a5", color: "#991b1b", borderRadius: "10px", padding: "10px 14px", marginBottom: "16px", fontSize: "13px" }}>
-            {loadError}
+            {needsMarks ? "Add your Matric and Inter / DAE / A-Level marks in My Profile first, then come back here." : loadError}
+            {needsMarks && (
+              <div style={{ marginTop: "10px" }}>
+                <button onClick={() => navigate("/student/profile")} style={{ padding: "8px 16px", borderRadius: "9px", border: "none", cursor: "pointer",
+                  background: "linear-gradient(135deg,#2563eb,#1d4ed8)", color: "#fff", fontWeight: 600, fontSize: "13px" }}>Add my marks →</button>
+              </div>
+            )}
           </div>
         )}
         {/* Input cards */}
@@ -111,7 +126,7 @@ export default function CheckEligibility() {
                 value={field.value}
                 onChange={(e) => field.setter(e.target.value)}
                 readOnly
-                title="Taken from the marks you entered at signup"
+                title="Taken from your marks in My Profile"
                 style={{ ...inputStyle, background: "#f8fafc" }}
                 min={0} max={100}
               />
@@ -137,18 +152,18 @@ export default function CheckEligibility() {
             </div>
             <select
               value={program}
-              onChange={(e) => setProgram(e.target.value)}
+              onChange={(e) => { setProgram(e.target.value); setResult(null); setApplyMsg(null); }}
               style={{ ...inputStyle, cursor: "pointer" }}
             >
               <option value="">Select</option>
-              {programs.map(p => <option key={p} value={p}>{p}</option>)}
+              {programs.map(p => <option key={p.program_id} value={p.program_id}>{p.program_name}</option>)}
             </select>
           </div>
         </div>
 
         {/* Check button */}
         <button
-          onClick={check}
+          onClick={() => check()}
           disabled={!program}
           style={{
             width: "100%", padding: "16px",

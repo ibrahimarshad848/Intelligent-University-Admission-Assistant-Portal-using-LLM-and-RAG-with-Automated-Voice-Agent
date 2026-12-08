@@ -9,6 +9,7 @@ const AdmissionDeadlines = lazy(() => import("./pages/student/AdmissionDeadlines
 const Scholarships = lazy(() => import("./pages/student/Scholarships"));
 const RequiredDocuments = lazy(() => import("./pages/student/RequiredDocuments"));
 const AiChat = lazy(() => import("./pages/student/AiChat"));
+const MyProfile = lazy(() => import("./pages/student/MyProfile"));
 const MyApplications = lazy(() => import("./pages/student/MyApplications"));
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 const Applications = lazy(() => import("./pages/admin/Applications"));
@@ -37,6 +38,7 @@ export default function App() {
         <Route path="/student/deadlines" element={<AdmissionDeadlines />} />
         <Route path="/student/scholarships" element={<Scholarships />} />
         <Route path="/student/documents" element={<RequiredDocuments />} />
+        <Route path="/student/profile" element={<RequireRole role="student"><MyProfile /></RequireRole>} />
         <Route path="/student/applications" element={<RequireRole role="student"><MyApplications /></RequireRole>} />
         <Route path="/student/chat" element={<RequireRole role="student"><AiChat /></RequireRole>} />
         <Route path="/admin/magic" element={<AdminMagicLink />} />
