@@ -62,7 +62,9 @@ def keepalive(authorization: str | None = Header(None), db: Client = Depends(get
     if secret and authorization != f"Bearer {secret}":
         raise HTTPException(401, "Unauthorized")
     db.table("programs").select("id").limit(1).execute()
-    return {"status": "ok"}
+    from .services import mailer
+    retried = mailer.retry_failed(db) if mailer.configured() else None
+    return {"status": "ok", "emails": retried}
 
 
 app.include_router(auth.router)

@@ -42,7 +42,7 @@ def student_voice_call(user: CurrentUser = Depends(require_student), db: Client 
     """A student talks to the AI voice agent from the browser (web call, free Retell credit)."""
     limit(db, f"student-call-h:{user.id}", 3, 3600, "You can start 3 voice calls per hour. Please try again later.")
     limit(db, f"student-call-d:{user.id}", 6, 86400, "Daily voice call limit reached. Please use the AI chat or try tomorrow.")
-    return calls.start_web_call(db, user.id, None, CallPurpose.general_help.value, user.id)
+    return calls.start_web_call(db, user.id, None, CallPurpose.general_help.value, user.id, "student")
 
 
 @router.post("/webhooks/retell", status_code=204)

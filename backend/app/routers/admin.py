@@ -13,7 +13,7 @@ from ..db import get_db
 from ..schemas import (AdminInvite, AiSettingsUpdate, AiTestRequest, ApplicationReview, ApplicationStatus,
                        DeadlineIn, FeeIn, ProgramIn, RagUrlSource, RequiredDocumentIn, ScholarshipIn)
 from ..ratelimit import limit
-from ..services import rag
+from ..services import calls, mailer, rag
 from ..services.eligibility import check_program
 from ..services.text_extract import check_public_url
 
@@ -71,6 +71,8 @@ def system_status(db: Client = Depends(get_db)):
          "detail": f"{ready} ready" + (f", {failed} failed" if failed else "") if ready or failed else "No sources"},
         {"label": "Voice Agent (Retell)", "ok": bool(s.retell_api_key and s.retell_agent_id),
          "detail": "Configured" if s.retell_api_key and s.retell_agent_id else "Not configured"},
+        {"label": "Email (SMTP)", "ok": mailer.configured(),
+         "detail": f"Sending from {s.smtp_user}" if mailer.configured() else "Not set: only 2 emails/hour"},
     ]
 
 
@@ -135,7 +137,22 @@ def review_application(application_id: UUID, body: ApplicationReview,
     }).eq("id", str(application_id)).execute().data
     if not rows:
         raise HTTPException(404, "Application not found")
-    return rows[0]
+    row = rows[0]
+    # Tell the student by email (approved / rejected / under review). Never blocks the review itself.
+    if body.status.value != "pending" and mailer.configured():
+        try:
+            info = db.table("applications").select("program:programs(name),student:profiles!applications_student_id_fkey"
+                                                    "(full_name,email)").eq("id", str(application_id)).limit(1) \
+                .execute().data
+            st = (info[0].get("student") if info else None) or {}
+            if st.get("email"):
+                prog = ((info[0].get("program") or {}).get("name")) or "your program"
+                subject, html = mailer.decision(st.get("full_name") or "", prog, body.status.value, body.admin_remarks,
+                                                f"{get_settings().frontend_url}/student/applications")
+                row["email_sent"] = mailer.send(db, st["email"], subject, html, "decision")
+        except Exception:  # noqa: BLE001
+            row["email_sent"] = False
+    return row
 
 
 @router.get("/documents/{document_id}/link")
@@ -266,6 +283,19 @@ def invite_admin(body: AdminInvite, db: Client = Depends(get_db)):
     existing = db.table("profiles").select("id").eq("email", email).limit(1).execute().data
     if existing:
         user_id = existing[0]["id"]
+    elif mailer.configured():
+        try:
+            res = db.auth.admin.generate_link({"type": "invite", "email": email, "options": {
+                "data": {"full_name": body.full_name or ""},
+                "redirect_to": f"{get_settings().frontend_url}/set-password"}})
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, f"Invite failed: {e}")
+        subject, html = mailer.invite(body.full_name or "", res.properties.action_link)
+        if not mailer.send(db, email, subject, html, "invite"):
+            db.table("profiles").update({"role": "admin"}).eq("id", res.user.id).execute()
+            return {"message": f"{email} is now an admin, but the invite email failed. Use 'Retry failed emails' "
+                               "in Communication Logs.", "user_id": res.user.id}
+        user_id = res.user.id
     else:
         try:
             res = db.auth.admin.invite_user_by_email(email, {
@@ -284,8 +314,27 @@ def admins(db: Client = Depends(get_db)):
     return db.table("profiles").select("id,full_name,email,created_at").eq("role", "admin").execute().data
 
 
+@router.get("/email-logs")
+def email_logs(db: Client = Depends(get_db)):
+    """Emails the portal sent (or tried to send), newest first."""
+    return db.table("email_outbox").select("id,to_email,subject,kind,status,attempts,last_error,sent_at,created_at") \
+        .order("created_at", desc=True).limit(300).execute().data
+
+
+@router.post("/email-logs/retry")
+def retry_emails(db: Client = Depends(get_db)):
+    if not mailer.configured():
+        raise HTTPException(400, "Email is not set up yet: add SMTP_USER and SMTP_PASSWORD in the backend settings.")
+    return mailer.retry_failed(db)
+
+
 @router.get("/call-logs")
 def call_logs(db: Client = Depends(get_db)):
-    """All calls made by the calling agent, newest first."""
-    return db.table("call_logs").select("*, student:profiles!call_logs_student_id_fkey(id,full_name,phone)") \
-        .order("created_at", desc=True).limit(500).execute().data
+    """All calls made by the calling agent (by admins and by students), newest first, with transcripts."""
+    def load():
+        return db.table("call_logs").select("*, student:profiles!call_logs_student_id_fkey(id,full_name,email,phone)") \
+            .order("created_at", desc=True).limit(500).execute().data
+    rows = load()
+    if calls.sync_unfinished(db, rows):
+        rows = load()
+    return rows
