@@ -1,7 +1,8 @@
 // Small shared building blocks so every page looks and behaves the same.
 // The look itself lives in src/styles/theme.css.
-import type { ReactNode } from "react";
-import { AlertCircle, CheckCircle2, Info, TriangleAlert, Inbox, RotateCw } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { AlertCircle, CheckCircle2, Info, TriangleAlert, Inbox, RotateCw, X } from "lucide-react";
 
 export function PageHeader({ eyebrow, title, subtitle, actions }: {
   eyebrow?: string; title: ReactNode; subtitle?: ReactNode; actions?: ReactNode;
@@ -93,4 +94,37 @@ export function StatusBadge({ status }: { status: string | null | undefined }) {
 
 export function initials(name: string | null | undefined, fallback = "U") {
   return (name ?? "").trim().split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || fallback;
+}
+
+/** Centered dialog. Closes on Escape or a click outside; the page behind does not scroll. */
+export function Modal({ title, subtitle, onClose, children, footer, width = 520 }: {
+  title: ReactNode; subtitle?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close.current(); };
+    window.addEventListener("keydown", onKey);
+    ref.current?.focus();
+    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
+  }, []);
+  return createPortal(
+    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={ref} tabIndex={-1} className="modal fade-up" role="dialog" aria-modal="true" style={{ maxWidth: width, outline: "none" }}>
+        <div className="modal-head">
+          <div style={{ minWidth: 0 }}>
+            <h3 style={{ fontSize: 18 }}>{title}</h3>
+            {subtitle && <div className="xsmall muted" style={{ marginTop: 3, overflowWrap: "anywhere" }}>{subtitle}</div>}
+          </div>
+          <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={onClose} aria-label="Close"><X size={18} /></button>
+        </div>
+        <div className="modal-body" style={{ maxHeight: "calc(90dvh - 140px)", overflowY: "auto" }}>{children}</div>
+        {footer && <div className="modal-foot">{footer}</div>}
+      </div>
+    </div>,
+    document.body,
+  );
 }

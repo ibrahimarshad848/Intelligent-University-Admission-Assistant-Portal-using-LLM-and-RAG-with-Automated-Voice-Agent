@@ -1,7 +1,9 @@
 import { useNavigate } from "react-router-dom";
+import { PhoneCall, GraduationCap, CircleCheck, CircleX } from "lucide-react";
 import AdminLayout from "../../components/AdminLayout";
 import CallRecords, { type CallRecord } from "../../components/CallRecords";
 import EmailRecords from "../../components/EmailRecords";
+import { PageHeader } from "../../components/ui";
 import { useApi } from "@/lib/useApi";
 
 export default function CommunicationLogs() {
@@ -11,39 +13,32 @@ export default function CommunicationLogs() {
 
   return (
     <AdminLayout>
-      <div style={{ padding: "28px 32px" }}>
-        <h1 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "22px", color: "#0f172a", margin: "0 0 4px" }}>
-          Communication Logs
-        </h1>
-        <p style={{ fontSize: "13px", color: "#64748b", margin: "0 0 24px" }}>
-          Every AI voice call (with transcript and recording) and every email the portal sent.
-        </p>
+      <div className="page">
+        <PageHeader eyebrow="Admissions" title="Communication logs"
+          subtitle="Every AI voice call (with transcript and recording) and every email the portal sent."
+          actions={<button type="button" className="btn btn-primary" onClick={() => navigate("/admin/calls")}><PhoneCall size={16} aria-hidden /> Start a call</button>} />
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px", marginBottom: "20px" }}>
+        <div className="grid-4" style={{ marginBottom: 20 }}>
           {[
-            { label: "Total Calls", value: data.length, icon: "📞", color: "#2563eb" },
-            { label: "Calls by Students", value: byStudents, icon: "🎓", color: "#7c3aed" },
-            { label: "Completed", value: data.filter((c) => c.status === "completed").length, icon: "✅", color: "#059669" },
-            { label: "Failed", value: data.filter((c) => c.status === "failed").length, icon: "❌", color: "#ef4444" },
-          ].map((s) => (
-            <div key={s.label} style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5eaf5", padding: "16px 20px" }}>
-              <div style={{ fontSize: "22px", marginBottom: "6px" }}>{s.icon}</div>
-              <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "24px", color: s.color }}>{s.value}</div>
-              <div style={{ fontSize: "12px", color: "#64748b" }}>{s.label}</div>
-            </div>
-          ))}
+            { label: "Total calls", value: data.length, icon: PhoneCall, tone: "" },
+            { label: "Calls by students", value: byStudents, icon: GraduationCap, tone: "icon-tile-gold" },
+            { label: "Completed", value: data.filter((c) => c.status === "completed").length, icon: CircleCheck, tone: "icon-tile-green" },
+            { label: "Failed", value: data.filter((c) => c.status === "failed").length, icon: CircleX, tone: "icon-tile-ink" },
+          ].map((s) => {
+            const Icon = s.icon;
+            return (
+              <div key={s.label} className="card row" style={{ alignItems: "flex-start" }}>
+                <span className={`icon-tile ${s.tone}`} aria-hidden><Icon size={18} /></span>
+                <div className="stat"><span className="stat-label">{s.label}</span><span className="stat-value">{s.value}</span></div>
+              </div>
+            );
+          })}
         </div>
 
-        <div style={{ marginBottom: "16px" }}>
-          <button onClick={() => navigate("/admin/calls")} style={{
-            padding: "9px 20px", background: "linear-gradient(135deg,#2563eb,#1d4ed8)", color: "#fff", border: "none",
-            borderRadius: "9px", fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px", cursor: "pointer",
-          }}>📞 Start a Call</button>
+        <div className="stack-lg">
+          <CallRecords />
+          <EmailRecords />
         </div>
-
-        <CallRecords />
-        <div style={{ height: 20 }} />
-        <EmailRecords />
       </div>
     </AdminLayout>
   );
