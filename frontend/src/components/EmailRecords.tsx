@@ -5,7 +5,7 @@ import { useApi } from "@/lib/useApi";
 type EmailRow = { id: string; to_email: string; subject: string; kind: string; status: string; attempts: number;
   last_error: string | null; created_at: string };
 const KIND: Record<string, string> = { verify: "Email verification", signin: "Admin sign-in link", invite: "Admin invite",
-  reset: "Password reset", decision: "Application decision" };
+  reset: "Password reset", decision: "Application decision", reminder: "Follow-up reminder" };
 const STYLE: Record<string, { bg: string; color: string; label: string }> = {
   sent: { bg: "#f0fdf4", color: "#15803d", label: "Sent" },
   pending: { bg: "#fffbeb", color: "#92400e", label: "Sending" },
