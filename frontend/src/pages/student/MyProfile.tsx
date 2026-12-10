@@ -1,6 +1,8 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import StudentNavbar from "../../components/StudentNavbar";
+import { UserRound, GraduationCap, FileStack, ArrowRight, Save } from "lucide-react";
+import StudentLayout from "../../components/StudentLayout";
+import { Alert, StatusBadge, initials } from "../../components/ui";
 import { api, getSession, saveSession } from "@/lib/api";
 import { formatDate } from "@/lib/useApi";
 
@@ -18,14 +20,11 @@ const GROUPS = [
   ["dae", "DAE (Diploma of Associate Engineering)"], ["commerce", "Commerce"], ["humanities", "Humanities / Arts"],
   ["other", "Other"],
 ];
-const STATUS: Record<string, string> = { pending: "Submitted", under_review: "Under Review", approved: "Accepted", rejected: "Not Accepted" };
 
-const card: CSSProperties = { background: "#fff", borderRadius: "14px", border: "1px solid #e5eaf5", padding: "20px", marginBottom: "16px", boxShadow: "0 2px 8px rgba(37,99,235,0.05)" };
-const label: CSSProperties = { display: "block", fontSize: "12px", fontWeight: 600, color: "#475569", marginBottom: "5px" };
-const input: CSSProperties = { width: "100%", padding: "10px 12px", border: "1.5px solid #e2e8f0", borderRadius: "9px", fontSize: "14px", color: "#1e293b", boxSizing: "border-box", background: "#fff", fontFamily: "'Inter', sans-serif" };
-const btn: CSSProperties = { padding: "10px 20px", background: "linear-gradient(135deg,#2563eb,#1d4ed8)", color: "#fff", border: "none", borderRadius: "9px", fontWeight: 600, fontSize: "13.5px", cursor: "pointer" };
-const grid: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" };
-const h2: CSSProperties = { fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "16px", color: "#1e293b", margin: "0 0 14px" };
+/** Label + control. Defined outside the page so inputs keep focus while typing. */
+function F({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
+  return <div className="field"><label className="label" htmlFor={id}>{label}</label>{children}</div>;
+}
 
 export default function MyProfile() {
   const navigate = useNavigate();
@@ -34,8 +33,8 @@ export default function MyProfile() {
   const [p, setP] = useState({ full_name: "", phone: "", cnic: "" });
   const [a, setA] = useState({ highest_education: "intermediate", inter_group: "pre_engineering", matric_marks_obtained: "", matric_total_marks: "1100", inter_marks_obtained: "", inter_total_marks: "1100" });
   const [pct, setPct] = useState<{ matric: number | null; inter: number | null }>({ matric: null, inter: null });
-  const [msgP, setMsgP] = useState<string | null>(null);
-  const [msgA, setMsgA] = useState<string | null>(null);
+  const [msgP, setMsgP] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msgA, setMsgA] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState<"" | "p" | "a">("");
   const [loadErr, setLoadErr] = useState<string | null>(null);
 
@@ -61,15 +60,15 @@ export default function MyProfile() {
 
   const saveProfile = async () => {
     setMsgP(null);
-    if (p.full_name.trim().length < 3) { setMsgP("⚠️ Please enter your full name."); return; }
+    if (p.full_name.trim().length < 3) { setMsgP({ ok: false, text: "Please enter your full name." }); return; }
     setBusy("p");
     try {
       await api("/auth/me", { method: "PATCH", json: { full_name: p.full_name.trim(), phone: p.phone.trim() || null, cnic: p.cnic.trim() || null } });
       const s = getSession();
       if (s) saveSession({ ...s, name: p.full_name.trim() }, !!localStorage.getItem("indus_session"));
-      setMsgP("✅ Profile saved.");
+      setMsgP({ ok: true, text: "Profile saved." });
       void load();
-    } catch (e) { setMsgP(`⚠️ ${(e as Error).message}`); }
+    } catch (e) { setMsgP({ ok: false, text: (e as Error).message }); }
     setBusy("");
   };
 
@@ -77,10 +76,10 @@ export default function MyProfile() {
   const saveAcademics = async () => {
     setMsgA(null);
     const mo = Number(a.matric_marks_obtained), mt = Number(a.matric_total_marks);
-    if (!a.matric_marks_obtained || !(mt > 0) || mo < 0 || mo > mt) { setMsgA("⚠️ Matric marks must be between 0 and the total."); return; }
+    if (!a.matric_marks_obtained || !(mt > 0) || mo < 0 || mo > mt) { setMsgA({ ok: false, text: "Matric marks must be between 0 and the total." }); return; }
     if (!isMatric) {
       const io = Number(a.inter_marks_obtained), it = Number(a.inter_total_marks);
-      if (!a.inter_marks_obtained || !(it > 0) || io < 0 || io > it) { setMsgA("⚠️ Inter / DAE / A-Level marks must be between 0 and the total."); return; }
+      if (!a.inter_marks_obtained || !(it > 0) || io < 0 || io > it) { setMsgA({ ok: false, text: "Inter / DAE / A-Level marks must be between 0 and the total." }); return; }
     }
     const n = (v: string) => (v === "" ? null : Number(v));
     setBusy("a");
@@ -90,9 +89,9 @@ export default function MyProfile() {
         matric_marks_obtained: n(a.matric_marks_obtained), matric_total_marks: n(a.matric_total_marks),
         inter_marks_obtained: isMatric ? null : n(a.inter_marks_obtained), inter_total_marks: isMatric ? null : n(a.inter_total_marks),
       } });
-      setMsgA("✅ Marks saved. You can now check your eligibility.");
+      setMsgA({ ok: true, text: "Marks saved. You can now check your eligibility." });
       void load();
-    } catch (e) { setMsgA(`⚠️ ${(e as Error).message}`); }
+    } catch (e) { setMsgA({ ok: false, text: (e as Error).message }); }
     setBusy("");
   };
 
@@ -101,89 +100,90 @@ export default function MyProfile() {
   const missing = [!p.phone && "phone", !p.cnic && "CNIC", pct.matric == null && "marks"].filter(Boolean) as string[];
 
   return (
-    <div style={{ minHeight: "100vh", background: "#f0f4ff", fontFamily: "'Inter', sans-serif" }}>
-      <StudentNavbar />
-      <div style={{ maxWidth: 860, margin: "0 auto", padding: "clamp(16px, 4vw, 32px) clamp(12px, 3vw, 20px)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "16px" }}>
-          <span onClick={() => navigate("/student/dashboard")} style={{ fontSize: "13px", color: "#2563eb", cursor: "pointer", fontWeight: 500 }}>Dashboard</span>
-          <span style={{ color: "#94a3b8" }}>/</span>
-          <span style={{ fontSize: "13px", color: "#64748b" }}>My Profile</span>
-        </div>
-
-        <div style={{ ...card, display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
-          <div style={{ width: 64, height: 64, borderRadius: "50%", background: "linear-gradient(135deg,#2563eb,#1d4ed8)", color: "#fff",
-            display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "22px" }}>
-            {(profile?.full_name ?? "S").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}
+    <StudentLayout title="My Profile">
+      <div className="page page-narrow">
+        <section className="banner row" style={{ marginBottom: 16, flexWrap: "wrap" }}>
+          <span className="avatar avatar-lg" aria-hidden>{initials(profile?.full_name, "ST")}</span>
+          <div className="grow" style={{ minWidth: 200 }}>
+            <span className="eyebrow">My profile</span>
+            <h1 style={{ fontSize: 24, marginTop: 4 }}>{profile?.full_name ?? (loadErr ? "Profile" : "Loading...")}</h1>
+            <div className="small muted" style={{ overflowWrap: "anywhere", marginTop: 2 }}>
+              {profile?.email}{profile ? ` · Student since ${formatDate(profile.created_at)}` : ""}
+            </div>
           </div>
-          <div style={{ flex: 1, minWidth: 200 }}>
-            <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "20px", color: "#1e293b" }}>{profile?.full_name ?? "Loading..."}</div>
-            <div style={{ fontSize: "13px", color: "#64748b", overflowWrap: "anywhere" }}>{profile?.email}{profile ? ` · Student since ${formatDate(profile.created_at)}` : ""}</div>
-            {pct.inter != null && <div style={{ fontSize: "13px", color: "#334155", marginTop: "4px" }}>Inter {pct.inter}% · Matric {pct.matric}%</div>}
-          </div>
-        </div>
+          {pct.inter != null && (
+            <div className="row" style={{ gap: 18 }}>
+              <div className="stat"><span className="stat-label">Inter</span><span className="stat-value" style={{ fontSize: 22 }}>{pct.inter}%</span></div>
+              <div className="stat"><span className="stat-label">Matric</span><span className="stat-value" style={{ fontSize: 22 }}>{pct.matric}%</span></div>
+            </div>
+          )}
+        </section>
 
-        {loadErr && <div style={{ ...card, color: "#b91c1c" }}>⚠️ {loadErr}</div>}
+        {loadErr && <div style={{ marginBottom: 16 }}><Alert tone="error">{loadErr}</Alert></div>}
         {profile && missing.length > 0 && (
-          <div style={{ ...card, background: "#fffbeb", border: "1px solid #fde68a", color: "#92400e", fontSize: "13.5px" }}>
-            Please add your {missing.join(", ")} below. Your marks are needed to check eligibility and apply.
-          </div>
+          <div style={{ marginBottom: 16 }}><Alert tone="warning">Please add your {missing.join(", ")} below. Your marks are needed to check eligibility and apply.</Alert></div>
         )}
 
-        <div style={card}>
-          <h2 style={h2}>👤 Personal Information</h2>
-          <div style={grid}>
-            <div><label style={label}>Full Name</label><input style={input} value={p.full_name} onChange={setPF("full_name")} /></div>
-            <div><label style={label}>Email (cannot be changed)</label><input style={{ ...input, background: "#f8fafc", color: "#64748b" }} value={profile?.email ?? ""} readOnly /></div>
-            <div><label style={label}>Mobile Number</label><input style={input} value={p.phone} onChange={setPF("phone")} placeholder="03XX-XXXXXXX" type="tel" /></div>
-            <div><label style={label}>CNIC / B-Form</label><input style={input} value={p.cnic} onChange={setPF("cnic")} placeholder="42101-1234567-1" /></div>
+        <form className="card" style={{ marginBottom: 16 }} noValidate onSubmit={(e) => { e.preventDefault(); void saveProfile(); }}>
+          <h2 className="row" style={{ fontSize: 17, gap: 10, marginBottom: 16 }}><span className="icon-tile icon-tile-sm" aria-hidden><UserRound size={16} /></span> Personal information</h2>
+          <div className="grid-2">
+            <F id="pf-name" label="Full name"><input id="pf-name" className="input" value={p.full_name} onChange={setPF("full_name")} autoComplete="name" /></F>
+            <F id="pf-email" label="Email (cannot be changed)"><input id="pf-email" className="input" value={profile?.email ?? ""} disabled /></F>
+            <F id="pf-phone" label="Mobile number"><input id="pf-phone" className="input" value={p.phone} onChange={setPF("phone")} placeholder="03XX-XXXXXXX" type="tel" autoComplete="tel" /></F>
+            <F id="pf-cnic" label="CNIC / B-Form"><input id="pf-cnic" className="input" value={p.cnic} onChange={setPF("cnic")} placeholder="42101-1234567-1" /></F>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", marginTop: "14px", flexWrap: "wrap" }}>
-            <button style={{ ...btn, opacity: busy === "p" ? 0.6 : 1 }} disabled={busy === "p"} onClick={() => void saveProfile()}>{busy === "p" ? "Saving..." : "Save Profile"}</button>
-            {msgP && <span style={{ fontSize: "13px", color: "#334155" }}>{msgP}</span>}
+          <div className="row-wrap" style={{ marginTop: 16 }}>
+            <button type="submit" className="btn btn-primary" disabled={busy === "p"}><Save size={15} aria-hidden /> {busy === "p" ? "Saving..." : "Save profile"}</button>
           </div>
-        </div>
+          {msgP && <div style={{ marginTop: 12 }}><Alert tone={msgP.ok ? "success" : "error"}>{msgP.text}</Alert></div>}
+        </form>
 
-        <div style={card}>
-          <h2 style={h2}>🎓 Education & Marks</h2>
-          <div style={grid}>
-            <div><label style={label}>Highest Education</label>
-              <select style={input} value={a.highest_education} onChange={setAF("highest_education")}>
+        <form className="card" style={{ marginBottom: 16 }} noValidate onSubmit={(e) => { e.preventDefault(); void saveAcademics(); }}>
+          <h2 className="row" style={{ fontSize: 17, gap: 10, marginBottom: 16 }}><span className="icon-tile icon-tile-sm icon-tile-gold" aria-hidden><GraduationCap size={16} /></span> Education and marks</h2>
+          <div className="grid-2">
+            <F id="ac-level" label="Highest education">
+              <select id="ac-level" className="select" value={a.highest_education} onChange={setAF("highest_education")}>
                 <option value="matric">Matric</option>
                 <option value="intermediate">Intermediate (FA/FSc/ICS/ICom) or DAE</option>
                 <option value="a_levels">A-Levels</option>
               </select>
-            </div>
-            {!isMatric && <div><label style={label}>{a.highest_education === "a_levels" ? "A-Levels Group" : "Inter Group"}</label>
-              <select style={input} value={a.inter_group} onChange={setAF("inter_group")}>
+            </F>
+            {!isMatric && <F id="ac-group" label={a.highest_education === "a_levels" ? "A-Levels group" : "Inter group"}>
+              <select id="ac-group" className="select" value={a.inter_group} onChange={setAF("inter_group")}>
                 {GROUPS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
-            </div>}
-            <div><label style={label}>Matric Marks Obtained</label><input style={input} type="number" min={0} value={a.matric_marks_obtained} onChange={setAF("matric_marks_obtained")} placeholder="e.g. 950" /></div>
-            <div><label style={label}>Matric Total Marks</label><input style={input} type="number" min={1} value={a.matric_total_marks} onChange={setAF("matric_total_marks")} /></div>
+            </F>}
+            <F id="ac-mo" label="Matric marks obtained"><input id="ac-mo" className="input" type="number" inputMode="numeric" min={0} value={a.matric_marks_obtained} onChange={setAF("matric_marks_obtained")} placeholder="e.g. 950" /></F>
+            <F id="ac-mt" label="Matric total marks"><input id="ac-mt" className="input" type="number" inputMode="numeric" min={1} value={a.matric_total_marks} onChange={setAF("matric_total_marks")} /></F>
             {!isMatric && <>
-              <div><label style={label}>{a.highest_education === "a_levels" ? "A-Level Marks (IBCC equivalence)" : "Inter / DAE Marks Obtained"}</label><input style={input} type="number" min={0} value={a.inter_marks_obtained} onChange={setAF("inter_marks_obtained")} placeholder="e.g. 820" /></div>
-              <div><label style={label}>Total Marks</label><input style={input} type="number" min={1} value={a.inter_total_marks} onChange={setAF("inter_total_marks")} /></div>
+              <F id="ac-io" label={a.highest_education === "a_levels" ? "A-Level marks (IBCC equivalence)" : "Inter / DAE marks obtained"}><input id="ac-io" className="input" type="number" inputMode="numeric" min={0} value={a.inter_marks_obtained} onChange={setAF("inter_marks_obtained")} placeholder="e.g. 820" /></F>
+              <F id="ac-it" label="Total marks"><input id="ac-it" className="input" type="number" inputMode="numeric" min={1} value={a.inter_total_marks} onChange={setAF("inter_total_marks")} /></F>
             </>}
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", marginTop: "14px", flexWrap: "wrap" }}>
-            <button style={{ ...btn, opacity: busy === "a" ? 0.6 : 1 }} disabled={busy === "a"} onClick={() => void saveAcademics()}>{busy === "a" ? "Saving..." : "Save Marks"}</button>
-            <button style={{ ...btn, background: "#fff", color: "#2563eb", border: "1.5px solid #2563eb" }} onClick={() => navigate("/student/eligibility")}>Check Eligibility →</button>
-            {msgA && <span style={{ fontSize: "13px", color: "#334155" }}>{msgA}</span>}
+          <div className="row-wrap" style={{ marginTop: 16 }}>
+            <button type="submit" className="btn btn-primary" disabled={busy === "a"}><Save size={15} aria-hidden /> {busy === "a" ? "Saving..." : "Save marks"}</button>
+            <button type="button" className="btn" onClick={() => navigate("/student/eligibility")}>Check eligibility <ArrowRight size={14} /></button>
           </div>
-        </div>
+          {msgA && <div style={{ marginTop: 12 }}><Alert tone={msgA.ok ? "success" : "error"}>{msgA.text}</Alert></div>}
+        </form>
 
-        <div style={card}>
-          <h2 style={h2}>📄 My Applications</h2>
-          {apps.length === 0 && <div style={{ fontSize: "13.5px", color: "#64748b" }}>No applications yet. Check your eligibility and apply to a program.</div>}
-          {apps.map((x) => (
-            <div key={x.id} style={{ display: "flex", justifyContent: "space-between", gap: "8px", padding: "8px 0", borderBottom: "1px solid #f1f5f9", fontSize: "13.5px" }}>
-              <span style={{ color: "#1e293b" }}>{x.program?.name ?? "Program"}</span>
-              <span style={{ color: "#475569", fontWeight: 600 }}>{STATUS[x.status] ?? x.status}</span>
-            </div>
-          ))}
-          {apps.length > 0 && <button style={{ ...btn, marginTop: "12px" }} onClick={() => navigate("/student/applications")}>Open My Applications</button>}
-        </div>
+        <section className="card">
+          <div className="row-between" style={{ marginBottom: 6 }}>
+            <h2 className="row" style={{ fontSize: 17, gap: 10 }}><span className="icon-tile icon-tile-sm icon-tile-ink" aria-hidden><FileStack size={16} /></span> My applications</h2>
+            {apps.length > 0 && <button type="button" className="btn btn-sm" onClick={() => navigate("/student/applications")}>Open <ArrowRight size={14} /></button>}
+          </div>
+          {apps.length === 0 ? <p className="small muted">No applications yet. Check your eligibility and apply to a program.</p> : (
+            <ul className="list">
+              {apps.map((x) => (
+                <li key={x.id}>
+                  <span className="grow small strong">{x.program?.name ?? "Program"}</span>
+                  <StatusBadge status={x.status === "pending" ? "submitted" : x.status} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
-    </div>
+    </StudentLayout>
   );
 }

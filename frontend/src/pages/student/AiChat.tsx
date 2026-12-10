@@ -1,8 +1,23 @@
 import { useState, useRef, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import logoSrc from "@/assets/logo.svg";
 import { useLocation } from "react-router-dom";
-import { api, clearSession, getSession } from "@/lib/api";
+import {
+  BadgeCheck, GraduationCap, Wallet, FolderCheck, Plus, Search, MessageSquare, PanelLeft, Mic, Square, SendHorizontal, MessagesSquare,
+} from "lucide-react";
+import StudentLayout from "../../components/StudentLayout";
+import { initials } from "../../components/ui";
+import { api, getSession } from "@/lib/api";
+import { BRAND } from "@/brand";
+
+// Markers inside a message's text: the sources line, and a failed reply.
+const SRC = "\n\nSource: ";
+const ERR = "Sorry, I could not answer that right now: ";
+
+/** Message text, with the "Source:" line shown as a small footnote. */
+function Bubble({ text }: { text: string }) {
+  const i = text.lastIndexOf(SRC);
+  if (i < 0) return <div className="bubble">{text}</div>;
+  return <div className="bubble">{text.slice(0, i)}<span className="src">Source: {text.slice(i + SRC.length)}</span></div>;
+}
 
 interface Message {
   id: number;
@@ -12,13 +27,13 @@ interface Message {
 }
 
 const suggested = [
-  { icon: "🎓", title: "Admission Eligibility", desc: "Minimum marks and groups for each program",
+  { icon: BadgeCheck, title: "Admission Eligibility", desc: "Minimum marks and groups for each program",
     q: "What are the eligibility requirements (minimum percentage and groups) for Indus University programs?" },
-  { icon: "📚", title: "Degree Programs", desc: "Programs offered and their entry requirements",
+  { icon: GraduationCap, title: "Degree Programs", desc: "Programs offered and their entry requirements",
     q: "Which undergraduate programs does Indus University offer?" },
-  { icon: "💰", title: "Scholarships & Fees", desc: "Fee per credit hour and available scholarships",
+  { icon: Wallet, title: "Scholarships & Fees", desc: "Fee per credit hour and available scholarships",
     q: "What are the fees and which scholarships are available?" },
-  { icon: "📋", title: "Required Documents", desc: "Documents to submit with the admission form",
+  { icon: FolderCheck, title: "Required Documents", desc: "Documents to submit with the admission form",
     q: "Which documents do I need to submit for admission?" },
 ];
 
@@ -35,7 +50,7 @@ type ChatReply = { conversation_id: string; answer: string; sources: { title: st
 
 function withSources(text: string, sources: { title: string; page?: number | null }[] = []) {
   if (!sources.length) return text;
-  return `${text}\n\n📄 Source: ${sources.map((x) => (x.page ? `${x.title} (p. ${x.page})` : x.title)).join(", ")}`;
+  return `${text}${SRC}${sources.map((x) => (x.page ? `${x.title} (p. ${x.page})` : x.title)).join(", ")}`;
 }
 
 function dayLabel(iso: string) {
@@ -45,7 +60,6 @@ function dayLabel(iso: string) {
 }
 
 export default function AiChat() {
-  const navigate = useNavigate();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [typing, setTyping] = useState(false);
@@ -97,7 +111,7 @@ export default function AiChat() {
   useEffect(() => () => { micOn.current = false; recRef.current?.stop(); }, []);
   const location = useLocation();
   const me = getSession();
-  const initials = (me?.name ?? "S").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  const myInitials = initials(me?.name, "S");
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const loadHistory = async () => {
@@ -149,7 +163,7 @@ export default function AiChat() {
       reply = withSources(res.answer, res.sources);
       void loadHistory();
     } catch (e) {
-      reply = `⚠️ ${(e as Error).message}`;
+      reply = `${ERR}${(e as Error).message}`;
     }
     setTyping(false);
     setMessages(prev => [...prev, { id: Date.now() + 1, role: "assistant", text: reply, time: "Just now" }]);
@@ -169,297 +183,114 @@ export default function AiChat() {
   const showWelcome = messages.length === 0;
 
   return (
-    <div style={{ display: "flex", height: "100dvh", fontFamily: "'Inter', sans-serif", background: "#f0f4ff", position: "relative" }}>
-      {showSessions && <div className="chat-backdrop" onClick={() => setShowSessions(false)} />}
-      {/* Left sidebar */}
-      <div className={`chat-sidebar${showSessions ? " open" : ""}`} style={{
-        width: 240, background: "#fff", borderRight: "1px solid #e5eaf5",
-        display: "flex", flexDirection: "column", flexShrink: 0,
-      }}>
-        {/* Logo */}
-        <div
-          onClick={() => navigate("/student/dashboard")}
-          style={{
-            padding: "18px 16px", display: "flex", alignItems: "center", gap: "8px",
-            cursor: "pointer", borderBottom: "1px solid #f1f5f9",
-          }}
-        >
-          <img src={logoSrc} alt="UniAssist" style={{ width: 28, height: 28, objectFit: "contain" }} />
-          <span style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "16px", color: "#2563eb" }}>UniAssist</span>
-        </div>
-
-        {/* New chat */}
-        <div style={{ padding: "12px 12px 8px" }}>
-          <button
-            onClick={() => { setMessages([]); setActiveSession(null); setShowSessions(false); }}
-            style={{
-              width: "100%", padding: "9px 14px",
-              background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
-              color: "#fff", border: "none", borderRadius: "9px",
-              fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px",
-              cursor: "pointer", display: "flex", alignItems: "center", gap: "6px",
-              justifyContent: "center",
-            }}
-          >+ New Chat</button>
-        </div>
-
-        {/* Search */}
-        <div style={{ padding: "4px 12px 8px" }}>
-          <div style={{ position: "relative" }}>
-            <svg style={{ position: "absolute", left: 9, top: "50%", transform: "translateY(-50%)" }} width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-            <input
-              placeholder="Search conversations..."
-              value={search} onChange={(e) => setSearch(e.target.value)}
-              style={{
-                width: "100%", padding: "7px 10px 7px 30px",
-                border: "1px solid #e5eaf5", borderRadius: "8px",
-                fontSize: "12px", color: "#475569", background: "#f8faff",
-                outline: "none", boxSizing: "border-box", fontFamily: "'Inter', sans-serif",
-              }}
-            />
-          </div>
-        </div>
-
-        {/* Sessions */}
-        <div style={{ flex: 1, overflow: "auto", padding: "0 8px" }}>
-          {sessions.map(group => (
-            <div key={group.label} style={{ marginBottom: "12px" }}>
-              <div style={{ fontSize: "10px", color: "#94a3b8", fontWeight: 700, letterSpacing: "0.06em", padding: "4px 8px 6px" }}>
-                {group.label}
-              </div>
-              {group.items.map(({ id, title: item }) => (
-                <button
-                  key={id}
-                  onClick={() => openSession(id)}
-                  style={{
-                    width: "100%", padding: "8px 10px", borderRadius: "8px",
-                    background: activeSession === id ? "#eff6ff" : "none",
-                    border: "none", cursor: "pointer", textAlign: "left",
-                    display: "flex", alignItems: "center", gap: "8px",
-                    color: activeSession === id ? "#2563eb" : "#475569",
-                    fontSize: "12.5px", fontWeight: activeSession === id ? 500 : 400,
-                    transition: "all 0.15s", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis",
-                  }}
-                >
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>
-                  </svg>
-                  {item}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-
-      </div>
-
-      {/* Main chat area */}
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0 }}>
-        {/* Header */}
-        <div style={{
-          background: "#fff", borderBottom: "1px solid #e5eaf5",
-          padding: "0 clamp(10px, 3vw, 24px)", height: 60, gap: "8px",
-          display: "flex", alignItems: "center", justifyContent: "space-between",
-        }}>
-          <button type="button" className="chat-menu-btn" aria-label="Show conversations" onClick={() => setShowSessions(true)}
-            style={{ background: "none", border: "1px solid #e5eaf5", borderRadius: 8, padding: "6px 9px", cursor: "pointer", color: "#2563eb", fontSize: 13, fontWeight: 600 }}>
-            ☰ Chats
-          </button>
-          <div style={{ textAlign: "left", minWidth: 0 }}>
-            <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "14px", color: "#1e293b" }}>
-              AI Admissions Assistant
-            </div>
-            <div style={{ fontSize: "11px", color: "#64748b" }}>Answers from Indus University information</div>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <div style={{
-                width: 34, height: 34, borderRadius: "50%",
-                background: "linear-gradient(135deg,#2563eb,#7c3aed)",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                color: "#fff", fontWeight: 700, fontSize: "12px",
-              }}>{initials}</div>
-              <div className="hide-mobile">
-                <div style={{ fontSize: "13px", fontWeight: 600, color: "#1e293b", fontFamily: "'Poppins', sans-serif" }}>{me?.name ?? "Student"}</div>
-                <div style={{ fontSize: "11px", color: "#64748b" }}>Applicant</div>
-              </div>
-              <button
-                onClick={() => { clearSession(); navigate("/"); }}
-                title="Log out" aria-label="Log out"
-                style={{ background: "none", border: "none", cursor: "pointer", color: "#64748b", padding: "4px" }}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
-                </svg>
-              </button>
+    <StudentLayout title="AI Assistant">
+      <div className="chat">
+        {showSessions && <div className="chat-backdrop" onClick={() => setShowSessions(false)} aria-hidden />}
+        <aside className={`chat-list${showSessions ? " open" : ""}`} aria-label="Conversations">
+          <div style={{ padding: "16px 12px 10px" }} className="stack-sm">
+            <button type="button" className="btn btn-primary btn-block" onClick={() => { setMessages([]); setActiveSession(null); setShowSessions(false); }}>
+              <Plus size={16} aria-hidden /> New chat
+            </button>
+            <div className="input-group">
+              <Search size={14} aria-hidden />
+              <input className="input" type="search" aria-label="Search conversations" placeholder="Search conversations..."
+                value={search} onChange={(e) => setSearch(e.target.value)} style={{ minHeight: 36, fontSize: 13 }} />
             </div>
           </div>
-        </div>
-
-        {/* Messages */}
-        <div style={{ flex: 1, overflow: "auto", padding: "clamp(12px, 3vw, 24px)", display: "flex", flexDirection: "column" }}>
-          {showWelcome ? (
-            <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-              <div style={{
-                width: 64, height: 64, borderRadius: "16px",
-                background: "linear-gradient(135deg,#2563eb,#7c3aed)",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                fontSize: "28px", marginBottom: "20px",
-                boxShadow: "0 8px 24px rgba(37,99,235,0.3)",
-              }}>🎓</div>
-              <h2 style={{
-                fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "22px",
-                color: "#1e293b", margin: "0 0 6px", textAlign: "center",
-              }}>
-                👋 Welcome back, <span style={{ color: "#2563eb" }}>{me?.name ?? "Student"}!</span>
-              </h2>
-              <p style={{ color: "#64748b", fontSize: "14px", margin: "0 0 28px" }}>How can I help you today?</p>
-
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", maxWidth: 560, width: "100%" }}>
-                {suggested.map(s => (
-                  <button
-                    key={s.title}
-                    onClick={() => send(s.q)}
-                    style={{
-                      background: "#fff", border: "1.5px solid #e5eaf5",
-                      borderRadius: "12px", padding: "16px",
-                      textAlign: "left", cursor: "pointer",
-                      transition: "all 0.2s", boxShadow: "0 2px 8px rgba(37,99,235,0.04)",
-                    }}
-                    onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#2563eb"; e.currentTarget.style.transform = "translateY(-2px)"; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#e5eaf5"; e.currentTarget.style.transform = "translateY(0)"; }}
-                  >
-                    <div style={{ fontSize: "22px", marginBottom: "8px" }}>{s.icon}</div>
-                    <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px", color: "#1e293b", marginBottom: "4px" }}>{s.title}</div>
-                    <div style={{ fontSize: "12px", color: "#64748b", lineHeight: 1.4 }}>{s.desc}</div>
+          <div className="chat-list-scroll">
+            {sessions.length === 0 && <p className="xsmall muted" style={{ padding: "8px 6px" }}>{term ? "No matching conversations." : "Your past conversations will show here."}</p>}
+            {sessions.map(group => (
+              <div key={group.label} style={{ marginBottom: 12 }}>
+                <div className="sidebar-label" style={{ padding: "6px 8px" }}>{group.label}</div>
+                {group.items.map(({ id, title: item }) => (
+                  <button key={id} type="button" className={`chat-conv${activeSession === id ? " active" : ""}`} onClick={() => openSession(id)} title={item}>
+                    <MessageSquare size={14} aria-hidden style={{ flexShrink: 0 }} /><span>{item}</span>
                   </button>
                 ))}
               </div>
-            </div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              {messages.map(msg => (
-                <div key={msg.id} style={{
-                  display: "flex",
-                  flexDirection: msg.role === "user" ? "row-reverse" : "row",
-                  gap: "10px", alignItems: "flex-end",
-                }}>
-                  <div style={{
-                    width: 32, height: 32, borderRadius: "50%", flexShrink: 0,
-                    background: msg.role === "assistant"
-                      ? "linear-gradient(135deg,#2563eb,#7c3aed)"
-                      : "linear-gradient(135deg,#475569,#334155)",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    fontSize: "14px",
-                    color: "#fff", fontWeight: 700,
-                  }}>
-                    {msg.role === "assistant" ? "🎓" : initials[0]}
-                  </div>
-                  <div style={{ maxWidth: "min(70%, 640px)", minWidth: 0 }}>
-                    <div style={{
-                      background: msg.role === "user" ? "linear-gradient(135deg,#2563eb,#1d4ed8)" : "#fff",
-                      color: msg.role === "user" ? "#fff" : "#334155",
-                      border: msg.role === "user" ? "none" : "1px solid #e5eaf5",
-                      borderRadius: msg.role === "user" ? "16px 16px 3px 16px" : "16px 16px 16px 3px",
-                      padding: "12px 16px", fontSize: "13.5px", lineHeight: 1.6, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
-                      boxShadow: msg.role === "assistant" ? "0 2px 8px rgba(37,99,235,0.05)" : "0 4px 12px rgba(37,99,235,0.25)",
-                    }}>{msg.text}</div>
-                    <div style={{
-                      fontSize: "11px", color: "#94a3b8", marginTop: "4px",
-                      textAlign: msg.role === "user" ? "right" : "left",
-                    }}>{msg.time}</div>
-                  </div>
-                </div>
-              ))}
-              {typing && (
-                <div style={{ display: "flex", gap: "10px", alignItems: "flex-end" }}>
-                  <div style={{
-                    width: 32, height: 32, borderRadius: "50%",
-                    background: "linear-gradient(135deg,#2563eb,#7c3aed)",
-                    display: "flex", alignItems: "center", justifyContent: "center", fontSize: "14px",
-                  }}>🎓</div>
-                  <div style={{
-                    background: "#fff", border: "1px solid #e5eaf5",
-                    borderRadius: "16px 16px 16px 3px", padding: "12px 16px",
-                    display: "flex", gap: "5px", alignItems: "center",
-                  }}>
-                    {[0, 0.2, 0.4].map((delay, i) => (
-                      <span key={i} style={{
-                        width: 7, height: 7, borderRadius: "50%", background: "#2563eb",
-                        animation: `bounce 1s ease-in-out ${delay}s infinite`,
-                        display: "inline-block",
-                      }} />
-                    ))}
-                  </div>
-                </div>
-              )}
-              <div ref={bottomRef} />
-            </div>
-          )}
-        </div>
-
-        {/* Input bar */}
-        <div style={{
-          background: "#fff", borderTop: "1px solid #e5eaf5",
-          padding: "12px clamp(10px, 3vw, 24px)",
-        }}>
-          <div style={{
-            display: "flex", alignItems: "center", gap: "10px",
-            background: "#f8faff", border: "1.5px solid #e5eaf5",
-            borderRadius: "12px", padding: "8px 8px 8px 14px",
-            transition: "border-color 0.2s",
-          }}
-            onFocus={() => {}}
-          >
-            <input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKey}
-              placeholder={listening ? "Listening..." : "Ask about Indus University admissions..."}
-              maxLength={2000}
-              style={{
-                flex: 1, minWidth: 0, background: "none", border: "none", outline: "none",
-                fontSize: "14px", color: "#334155", fontFamily: "'Inter', sans-serif",
-              }}
-            />
-            {SpeechAPI && (
-              <button type="button" onClick={toggleMic} aria-label={listening ? "Stop voice input" : "Speak your question"}
-                title={listening ? "Listening... click to stop" : "Speak your question"}
-                style={{ background: listening ? "#fee2e2" : "none", border: "none", borderRadius: 8, cursor: "pointer", padding: "4px 6px", display: "flex" }}>
-                {listening ? "⏹️" : "🎤"}
-              </button>
-            )}
-            <button
-              onClick={() => send(input)}
-              disabled={!input.trim()}
-              style={{
-                width: 36, height: 36, borderRadius: "9px",
-                background: input.trim() ? "linear-gradient(135deg,#2563eb,#1d4ed8)" : "#e5eaf5",
-                border: "none", cursor: input.trim() ? "pointer" : "not-allowed",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                transition: "all 0.2s", flexShrink: 0,
-              }}
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={input.trim() ? "#fff" : "#94a3b8"} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
-              </svg>
-            </button>
+            ))}
           </div>
-          <p style={{ fontSize: "11px", color: "#94a3b8", textAlign: "center", margin: "8px 0 0" }}>
-            AI guidance only — always verify with HEC and official university portals.
-          </p>
-        </div>
-      </div>
+        </aside>
 
-      <style>{`
-        @keyframes bounce {
-          0%, 60%, 100% { transform: translateY(0); }
-          30% { transform: translateY(-6px); }
-        }
-      `}</style>
-    </div>
+        <section className="chat-main">
+          <header className="chat-head">
+            <button type="button" className="btn btn-sm chat-menu-btn" aria-label="Show conversations" onClick={() => setShowSessions(true)}>
+              <PanelLeft size={15} aria-hidden /> Chats
+            </button>
+            <span className="icon-tile icon-tile-sm icon-tile-solid hide-mobile" aria-hidden><MessagesSquare size={15} /></span>
+            <div className="grow">
+              <div className="serif strong" style={{ fontSize: 15 }}>AI Admissions Assistant</div>
+              <div className="xsmall muted truncate">Answers from {BRAND.university} information</div>
+            </div>
+            <span className="badge badge-success badge-dot hide-mobile">Online</span>
+          </header>
+
+          <div className="chat-scroll">
+            {showWelcome ? (
+              <div className="center fade-up" style={{ maxWidth: 620, margin: "clamp(8px, 6vh, 64px) auto 0" }}>
+                <span className="icon-tile icon-tile-lg icon-tile-solid" aria-hidden><MessagesSquare size={24} /></span>
+                <h2 style={{ marginTop: 16, fontSize: 24 }}>Welcome, {(me?.name ?? "Student").split(" ")[0]}</h2>
+                <p className="muted" style={{ margin: "6px 0 24px" }}>How can I help you with your admission today?</p>
+                <div className="grid-2" style={{ textAlign: "left" }}>
+                  {suggested.map(sg => {
+                    const Icon = sg.icon;
+                    return (
+                      <button key={sg.title} type="button" className="card card-link row" style={{ alignItems: "flex-start", padding: 16 }} onClick={() => send(sg.q)}>
+                        <span className="icon-tile icon-tile-sm" aria-hidden><Icon size={16} /></span>
+                        <span className="grow">
+                          <span className="strong small" style={{ display: "block" }}>{sg.title}</span>
+                          <span className="xsmall muted">{sg.desc}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="chat-thread" aria-live="polite">
+                {messages.map(msg => (
+                  <div key={msg.id} className={`msg ${msg.role}${msg.role === "assistant" && msg.text.startsWith(ERR) ? " error" : ""}`}>
+                    <span className={`avatar avatar-sm${msg.role === "user" ? "" : ""}`} aria-hidden
+                      style={msg.role === "assistant" ? { background: "var(--c-primary)", color: "#fff", borderColor: "var(--c-primary-hover)" } : undefined}>
+                      {msg.role === "assistant" ? "AI" : myInitials}
+                    </span>
+                    <div className="msg-body">
+                      <span className="sr-only">{msg.role === "user" ? "You said:" : "Assistant:"}</span>
+                      <Bubble text={msg.text} />
+                      <div className="msg-time">{msg.time}</div>
+                    </div>
+                  </div>
+                ))}
+                {typing && (
+                  <div className="msg assistant">
+                    <span className="avatar avatar-sm" aria-hidden style={{ background: "var(--c-primary)", color: "#fff", borderColor: "var(--c-primary-hover)" }}>AI</span>
+                    <div className="bubble" role="status" aria-label="Assistant is typing"><span className="typing"><span /><span /><span /></span></div>
+                  </div>
+                )}
+                <div ref={bottomRef} />
+              </div>
+            )}
+          </div>
+
+          <div className="chat-compose">
+            <form className="compose-box" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
+              <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKey}
+                aria-label="Your question" placeholder={listening ? "Listening... speak now" : "Ask about admissions, fees, programs..."} maxLength={2000} />
+              {SpeechAPI && (
+                <button type="button" className={`btn btn-icon btn-ghost${listening ? " mic-on" : ""}`} onClick={toggleMic}
+                  aria-pressed={listening} aria-label={listening ? "Stop voice input" : "Speak your question"}
+                  title={listening ? "Listening... click to stop" : "Speak your question"}>
+                  {listening ? <Square size={16} fill="currentColor" /> : <Mic size={18} />}
+                </button>
+              )}
+              <button type="submit" className="btn btn-primary btn-icon" disabled={!input.trim() || typing} aria-label="Send">
+                <SendHorizontal size={17} />
+              </button>
+            </form>
+            <p className="xsmall faint center" style={{ marginTop: 8 }}>AI guidance only. Always confirm with the admissions office.</p>
+          </div>
+        </section>
+      </div>
+    </StudentLayout>
   );
 }

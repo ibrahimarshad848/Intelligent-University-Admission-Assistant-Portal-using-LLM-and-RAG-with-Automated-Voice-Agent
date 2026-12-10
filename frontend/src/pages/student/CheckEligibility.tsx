@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import StudentNavbar from "../../components/StudentNavbar";
+import { Medal, TrendingUp, GraduationCap, SearchCheck, CircleCheckBig, CircleAlert, ArrowRight, UserRound } from "lucide-react";
+import StudentLayout from "../../components/StudentLayout";
+import { PageHeader, Alert, Badge, SkeletonRows } from "../../components/ui";
 import { useApi } from "@/lib/useApi";
 import { api } from "@/lib/api";
 
@@ -10,16 +12,15 @@ type EligResponse = { academics: { matric_percentage: number | null; inter_perce
 
 export default function CheckEligibility() {
   const navigate = useNavigate();
-  const { data, error: loadError } = useApi<EligResponse | null>("/student/eligibility", null);
+  const { data, loading, error: loadError, reload } = useApi<EligResponse | null>("/student/eligibility", null);
   const matric = data?.academics.matric_percentage != null ? String(data.academics.matric_percentage) : "";
   const inter = data?.academics.inter_percentage != null ? String(data.academics.inter_percentage) : "";
-  const setMatric = (_: string) => {};
-  const setInter = (_: string) => {};
   const [params] = useSearchParams();
   const programs = [...(data?.results ?? [])].sort((x, y) => x.program_name.localeCompare(y.program_name));
   const [program, setProgram] = useState(params.get("program") ?? "");
   const needsMarks = !!loadError && /marks|academic/i.test(loadError);
-  const [applyMsg, setApplyMsg] = useState<string | null>(null);
+  const [applyMsg, setApplyMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [applying, setApplying] = useState(false);
   const [result, setResult] = useState<null | { eligible: boolean; message: string; programs: string[]; id: string }>(null);
 
   const check = (id = program) => {
@@ -42,196 +43,130 @@ export default function CheckEligibility() {
   }, [data]);
 
   const apply = async () => {
-    if (!result) return;
+    if (!result || applying) return;
+    setApplying(true);
     try {
       await api("/student/applications", { method: "POST", json: { program_id: result.id } });
-      setApplyMsg("✅ Application submitted! Open My Applications to upload your documents and track the status.");
+      setApplyMsg({ ok: true, text: "Application submitted! Open My Applications to upload your documents and track the status." });
     } catch (e) {
-      setApplyMsg(`⚠️ ${(e as Error).message}`);
+      setApplyMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setApplying(false);
     }
   };
 
-  const inputStyle: React.CSSProperties = {
-    width: "100%", padding: "11px 14px",
-    border: "1.5px solid #e2e8f0", borderRadius: "10px",
-    fontFamily: "'Inter', sans-serif", fontSize: "14px",
-    color: "#1e293b", background: "#fff", outline: "none",
-    boxSizing: "border-box",
-  };
+  const pct = (v: string) => (v ? `${v}%` : "Not added");
 
   return (
-    <div style={{ minHeight: "100vh", background: "#f0f4ff", fontFamily: "'Inter', sans-serif" }}>
-      <StudentNavbar />
-      <div style={{ maxWidth: 860, margin: "0 auto", padding: "32px 20px" }}>
-        {/* Breadcrumb */}
-        <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "20px" }}>
-          <span
-            onClick={() => navigate("/student/dashboard")}
-            style={{ fontSize: "13px", color: "#2563eb", cursor: "pointer", fontWeight: 500 }}
-          >Dashboard</span>
-          <span style={{ color: "#94a3b8" }}>/</span>
-          <span style={{ fontSize: "13px", color: "#64748b", fontFamily: "monospace" }}>Eligibility Checker</span>
-        </div>
-
-        <h1 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "clamp(22px,4vw,32px)", color: "#1e293b", margin: "0 0 8px" }}>
-          Check Your Admission <span style={{ color: "#2563eb" }}>Eligibility</span>
-        </h1>
-        <p style={{ color: "#64748b", fontSize: "14px", margin: "0 0 32px", lineHeight: 1.6 }}>
-          Your marks from My Profile are checked against each Indus University program's real admission rules.
-        </p>
+    <StudentLayout title="Check Eligibility">
+      <div className="page page-narrow">
+        <PageHeader eyebrow="My admission" title="Check your eligibility"
+          subtitle="Your marks from My Profile are checked against each program's real admission rules." />
 
         {loadError && (
-          <div style={{ background: "#fef2f2", border: "1px solid #fca5a5", color: "#991b1b", borderRadius: "10px", padding: "10px 14px", marginBottom: "16px", fontSize: "13px" }}>
-            {needsMarks ? "Add your Matric and Inter / DAE / A-Level marks in My Profile first, then come back here." : loadError}
-            {needsMarks && (
-              <div style={{ marginTop: "10px" }}>
-                <button onClick={() => navigate("/student/profile")} style={{ padding: "8px 16px", borderRadius: "9px", border: "none", cursor: "pointer",
-                  background: "linear-gradient(135deg,#2563eb,#1d4ed8)", color: "#fff", fontWeight: 600, fontSize: "13px" }}>Add my marks →</button>
+          <div style={{ marginBottom: 16 }}>
+            <Alert tone={needsMarks ? "warning" : "error"}>
+              {needsMarks ? "Add your Matric and Inter / DAE / A-Level marks in My Profile first, then come back here." : loadError}
+              <div style={{ marginTop: 10 }}>
+                {needsMarks
+                  ? <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate("/student/profile")}><UserRound size={14} /> Add my marks</button>
+                  : <button type="button" className="btn btn-sm" onClick={() => void reload()}>Try again</button>}
               </div>
-            )}
+            </Alert>
           </div>
         )}
-        {/* Input cards */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px", marginBottom: "24px" }}>
-          {[
-            {
-              icon: "🏅", title: "Matric Percentage", sub: "Grade 10 / SSC",
-              value: matric, setter: setMatric, placeholder: "From your profile", type: "number",
-            },
-            {
-              icon: "📈", title: "Intermediate %", sub: "Grade 12 / HSSC",
-              value: inter, setter: setInter, placeholder: "From your profile", type: "number",
-            },
-          ].map((field) => (
-            <div key={field.title} style={{
-              background: "#fff", borderRadius: "14px",
-              border: "1.5px solid #e5eaf5",
-              padding: "20px",
-              boxShadow: "0 2px 8px rgba(37,99,235,0.05)",
-            }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "14px" }}>
-                <div style={{
-                  width: 40, height: 40, borderRadius: "10px",
-                  background: "#eff6ff", display: "flex", alignItems: "center",
-                  justifyContent: "center", fontSize: "20px",
-                }}>{field.icon}</div>
-                <div>
-                  <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "14px", color: "#1e293b" }}>{field.title}</div>
-                  <div style={{ fontSize: "12px", color: "#2563eb" }}>{field.sub}</div>
-                </div>
-              </div>
-              <input
-                type={field.type}
-                placeholder={field.placeholder}
-                value={field.value}
-                onChange={(e) => field.setter(e.target.value)}
-                readOnly
-                title="Taken from your marks in My Profile"
-                style={{ ...inputStyle, background: "#f8fafc" }}
-                min={0} max={100}
-              />
-            </div>
-          ))}
 
-          <div style={{
-            background: "#fff", borderRadius: "14px",
-            border: "1.5px solid #e5eaf5",
-            padding: "20px",
-            boxShadow: "0 2px 8px rgba(37,99,235,0.05)",
-          }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "14px" }}>
-              <div style={{
-                width: 40, height: 40, borderRadius: "10px",
-                background: "#eff6ff", display: "flex", alignItems: "center",
-                justifyContent: "center", fontSize: "20px",
-              }}>🎓</div>
-              <div>
-                <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "14px", color: "#1e293b" }}>Desired Program</div>
-                <div style={{ fontSize: "12px", color: "#2563eb" }}>Undergraduate degree</div>
-              </div>
+        <div className="card card-accent" style={{ marginBottom: 20 }}>
+          <div className="grid-3">
+            {[
+              { icon: Medal, title: "Matric", sub: "Grade 10 / SSC", value: pct(matric) },
+              { icon: TrendingUp, title: "Intermediate", sub: "Grade 12 / HSSC", value: pct(inter) },
+            ].map((f) => {
+              const Icon = f.icon;
+              return (
+                <div key={f.title} className="row" style={{ alignItems: "flex-start" }}>
+                  <span className="icon-tile icon-tile-gold" aria-hidden><Icon size={18} /></span>
+                  <div className="stat">
+                    <span className="stat-label">{f.title}</span>
+                    <span className="stat-value" style={{ fontSize: 22 }}>{loading && !data ? "..." : f.value}</span>
+                    <span className="stat-note">{f.sub} · from My Profile</span>
+                  </div>
+                </div>
+              );
+            })}
+            <div className="field">
+              <label className="label row" htmlFor="elig-program" style={{ gap: 6 }}><GraduationCap size={15} aria-hidden /> Program</label>
+              <select id="elig-program" className="select" value={program} disabled={!programs.length}
+                onChange={(e) => { setProgram(e.target.value); setResult(null); setApplyMsg(null); }}>
+                <option value="">Select a program</option>
+                {programs.map(p => <option key={p.program_id} value={p.program_id}>{p.program_name}</option>)}
+              </select>
             </div>
-            <select
-              value={program}
-              onChange={(e) => { setProgram(e.target.value); setResult(null); setApplyMsg(null); }}
-              style={{ ...inputStyle, cursor: "pointer" }}
-            >
-              <option value="">Select</option>
-              {programs.map(p => <option key={p.program_id} value={p.program_id}>{p.program_name}</option>)}
-            </select>
+          </div>
+          <div className="row-between" style={{ marginTop: 16, paddingTop: 16, borderTop: "1px dashed var(--c-border)" }}>
+            <button type="button" className="btn btn-link small" onClick={() => navigate("/student/profile")}>Update my marks</button>
+            <button type="button" className="btn btn-primary" onClick={() => check()} disabled={!program}>
+              <SearchCheck size={16} aria-hidden /> Check eligibility
+            </button>
           </div>
         </div>
 
-        {/* Check button */}
-        <button
-          onClick={() => check()}
-          disabled={!program}
-          style={{
-            width: "100%", padding: "16px",
-            background: (!program)
-              ? "#c7d7f7"
-              : "linear-gradient(135deg, #2563eb, #7c3aed)",
-            color: "#fff", border: "none", borderRadius: "12px",
-            fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "16px",
-            cursor: (!program) ? "not-allowed" : "pointer",
-            boxShadow: (!program) ? "none" : "0 6px 20px rgba(37,99,235,0.35)",
-            transition: "all 0.22s ease",
-            display: "flex", alignItems: "center", justifyContent: "center", gap: "8px",
-          }}
-          onMouseEnter={(e) => { if (program) e.currentTarget.style.transform = "translateY(-1px)"; }}
-          onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; }}
-        >
-          ✨ Check Eligibility
-        </button>
-
-        {/* Result */}
         {result && (
-          <div style={{
-            marginTop: "24px", padding: "24px",
-            background: result.eligible ? "#f0fdf4" : "#fef2f2",
-            border: `1.5px solid ${result.eligible ? "#86efac" : "#fca5a5"}`,
-            borderRadius: "14px",
-            animation: "fadeIn 0.3s ease",
-          }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
-              <span style={{ fontSize: "28px" }}>{result.eligible ? "🎉" : "⚠️"}</span>
-              <h3 style={{
-                fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "18px",
-                color: result.eligible ? "#15803d" : "#b91c1c", margin: 0,
-              }}>
-                {result.eligible ? "You're Eligible!" : "Not Eligible Yet"}
-              </h3>
+          <section className="card fade-up" style={{ marginBottom: 20, borderLeft: `5px solid ${result.eligible ? "var(--c-success)" : "var(--c-danger)"}` }}>
+            <div className="row" style={{ marginBottom: 8 }}>
+              {result.eligible
+                ? <CircleCheckBig size={26} style={{ color: "var(--c-success)" }} aria-hidden />
+                : <CircleAlert size={26} style={{ color: "var(--c-danger)" }} aria-hidden />}
+              <h2 style={{ fontSize: 20 }}>{result.eligible ? "You are eligible" : "Not eligible yet"}</h2>
+              <Badge tone={result.eligible ? "success" : "danger"}>{result.eligible ? "Eligible" : "Not eligible"}</Badge>
             </div>
-            <p style={{ color: result.eligible ? "#166534" : "#991b1b", fontSize: "14px", margin: "0 0 12px" }}>
-              {result.message}
-            </p>
+            <p className="muted" style={{ marginBottom: 14 }}>{result.message}</p>
             {result.eligible && (
-              <div style={{ margin: "0 0 14px" }}>
-                <button type="button" onClick={apply} style={{
-                  padding: "10px 20px", borderRadius: "10px", border: "none", cursor: "pointer",
-                  background: "linear-gradient(135deg,#16a34a,#15803d)", color: "#fff", fontWeight: 600, fontSize: "14px",
-                }}>Apply to this program</button>
-                {applyMsg && <p style={{ fontSize: "13px", margin: "8px 0 0", color: "#334155" }}>{applyMsg}</p>}
+              <div className="stack-sm" style={{ marginBottom: 14 }}>
+                <div className="row-wrap">
+                  <button type="button" className="btn btn-success" onClick={apply} disabled={applying || !!applyMsg?.ok}>
+                    {applying ? "Submitting..." : applyMsg?.ok ? "Applied" : "Apply to this program"}
+                  </button>
+                  {applyMsg?.ok && <button type="button" className="btn" onClick={() => navigate("/student/applications")}>My applications <ArrowRight size={14} /></button>}
+                </div>
+                {applyMsg && <Alert tone={applyMsg.ok ? "success" : "error"}>{applyMsg.text}</Alert>}
               </div>
             )}
             {result.programs.length > 0 && (
               <div>
-                <p style={{ fontSize: "13px", color: "#166534", fontWeight: 600, margin: "0 0 8px" }}>
-                  You also qualify for:
-                </p>
-                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                  {result.programs.map(p => (
-                    <span key={p} style={{
-                      background: "#dcfce7", border: "1px solid #86efac",
-                      borderRadius: "20px", padding: "4px 12px",
-                      fontSize: "12px", color: "#15803d", fontWeight: 500,
-                    }}>{p}</span>
-                  ))}
+                <div className="stat-label" style={{ marginBottom: 8 }}>You also qualify for</div>
+                <div className="row-wrap">
+                  {result.programs.map(p => <span key={p} className="badge badge-success" style={{ textTransform: "none", letterSpacing: 0 }}>{p}</span>)}
                 </div>
               </div>
             )}
-          </div>
+          </section>
+        )}
+
+        {(programs.length > 0 || (loading && !data)) && (
+          <>
+            <div className="section-title"><h2>All programs</h2><span className="small muted">Click a row to check it</span></div>
+            {loading && !data ? <div className="card"><SkeletonRows rows={5} /></div> : (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead><tr><th>Program</th><th>Department</th><th className="num">Minimum</th><th>Result</th></tr></thead>
+                  <tbody>
+                    {programs.map((p) => (
+                      <tr key={p.program_id} style={{ cursor: "pointer", background: p.program_id === program ? "var(--c-primary-soft)" : undefined }}
+                        onClick={() => { setProgram(p.program_id); check(p.program_id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                        <td className="strong">{p.program_name}</td>
+                        <td className="muted">{p.department}</td>
+                        <td className="num">{Number(p.min_percentage)}%</td>
+                        <td><Badge tone={p.eligible ? "success" : "danger"}>{p.eligible ? "Eligible" : "Not eligible"}</Badge></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
         )}
       </div>
-    </div>
+    </StudentLayout>
   );
 }

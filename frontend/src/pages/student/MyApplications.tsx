@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import StudentNavbar from "../../components/StudentNavbar";
+import { FileStack, Upload, RefreshCw, CircleCheck, Circle, CircleDashed, Check } from "lucide-react";
+import StudentLayout from "../../components/StudentLayout";
+import { PageHeader, Alert, Empty, LoadError, SkeletonRows, Badge } from "../../components/ui";
 import { useApi, formatDate, timeAgo } from "@/lib/useApi";
 import { api } from "@/lib/api";
 
@@ -13,21 +15,37 @@ type Application = {
 };
 type RequiredDoc = { id: string; name: string; description: string | null; is_mandatory: boolean; program_id: string | null };
 
-const STATUS: Record<Application["status"], { label: string; bg: string; fg: string; note: string }> = {
-  pending: { label: "Submitted", bg: "#eff6ff", fg: "#1d4ed8", note: "Upload your documents. The admissions office will review your application." },
-  under_review: { label: "Under review", bg: "#fffbeb", fg: "#b45309", note: "The admissions office is checking your application and documents." },
-  approved: { label: "Approved", bg: "#f0fdf4", fg: "#15803d", note: "Congratulations! Follow the admissions office instructions for the next step." },
-  rejected: { label: "Not approved", bg: "#fef2f2", fg: "#b91c1c", note: "See the remarks below. You can contact the admissions office for help." },
+const STATUS: Record<Application["status"], { label: string; tone: "warning" | "gold" | "success" | "danger"; note: string; step: number }> = {
+  pending: { label: "Submitted", tone: "warning", step: 1, note: "Upload your documents. The admissions office will review your application." },
+  under_review: { label: "Under review", tone: "gold", step: 2, note: "The admissions office is checking your application and documents." },
+  approved: { label: "Approved", tone: "success", step: 3, note: "Congratulations! Follow the admissions office instructions for the next step." },
+  rejected: { label: "Not approved", tone: "danger", step: 3, note: "See the remarks below. You can contact the admissions office for help." },
 };
 
-const card: React.CSSProperties = {
-  background: "#fff", borderRadius: "14px", border: "1px solid #e5eaf5",
-  boxShadow: "0 2px 8px rgba(37,99,235,0.05)", padding: "18px",
-};
+/** Submitted -> Under review -> Decision, like a paper tracking slip. */
+function Tracker({ status }: { status: Application["status"] }) {
+  const st = STATUS[status];
+  const steps = ["Submitted", "Under review", status === "rejected" ? "Not approved" : status === "approved" ? "Approved" : "Decision"];
+  return (
+    <ol className="tracker" aria-label="Application progress">
+      {steps.map((label, i) => {
+        const n = i + 1;
+        const state = n < st.step || (n === st.step && n === 3) ? "done" : n === st.step ? "current" : "todo";
+        const bad = n === 3 && status === "rejected";
+        return (
+          <li key={label} className={`${state}${bad ? " bad" : ""}`} aria-current={state === "current" ? "step" : undefined}>
+            <span className="dot" aria-hidden>{state === "done" ? <Check size={13} strokeWidth={3} /> : n}</span>
+            <span className="lbl">{label}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 function ApplicationCard({ app, required, onChanged }: { app: Application; required: RequiredDoc[]; onChanged: () => void }) {
   const [busyDoc, setBusyDoc] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const target = useRef<string | null>(null);
   const st = STATUS[app.status];
@@ -40,18 +58,18 @@ function ApplicationCard({ app, required, onChanged }: { app: Application; requi
   const upload = async (file: File | undefined) => {
     if (!file || !target.current) return;
     setMsg(null);
-    if (file.size > 4 * 1024 * 1024) { setMsg("⚠️ File must be 4 MB or smaller."); return; }
-    if (!["application/pdf", "image/jpeg", "image/png"].includes(file.type)) { setMsg("⚠️ Only PDF, JPG or PNG files."); return; }
+    if (file.size > 4 * 1024 * 1024) { setMsg({ ok: false, text: "File must be 4 MB or smaller." }); return; }
+    if (!["application/pdf", "image/jpeg", "image/png"].includes(file.type)) { setMsg({ ok: false, text: "Only PDF, JPG or PNG files." }); return; }
     const form = new FormData();
     form.append("file", file);
     form.append("required_document_id", target.current);
     setBusyDoc(target.current);
     try {
       await api(`/student/applications/${app.id}/documents`, { method: "POST", body: form });
-      setMsg("✅ Uploaded.");
+      setMsg({ ok: true, text: "Uploaded." });
       onChanged();
     } catch (e) {
-      setMsg(`⚠️ ${(e as Error).message}`);
+      setMsg({ ok: false, text: (e as Error).message });
     } finally {
       setBusyDoc(null);
       if (fileRef.current) fileRef.current.value = "";
@@ -59,60 +77,64 @@ function ApplicationCard({ app, required, onChanged }: { app: Application; requi
   };
 
   return (
-    <div style={card}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", flexWrap: "wrap" }}>
-        <div>
-          <h3 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "16px", color: "#1e293b", margin: 0 }}>
-            {app.program?.name ?? "Program"}
-          </h3>
-          <div style={{ fontSize: "12px", color: "#64748b", marginTop: "3px" }}>
+    <article className="card card-flush">
+      <div className="card-head" style={{ alignItems: "flex-start" }}>
+        <div style={{ minWidth: 0 }}>
+          <h3 style={{ fontSize: 17 }}>{app.program?.name ?? "Program"}</h3>
+          <div className="xsmall muted" style={{ marginTop: 3 }}>
             {app.program?.department} · Applied {formatDate(app.created_at)}
             {app.reviewed_at ? ` · Reviewed ${timeAgo(app.reviewed_at)}` : ""}
           </div>
         </div>
-        <span style={{ background: st.bg, color: st.fg, borderRadius: "20px", padding: "4px 12px", fontSize: "12px", fontWeight: 700 }}>
-          {st.label}
-        </span>
+        <Badge tone={st.tone}>{st.label}</Badge>
       </div>
-      <p style={{ fontSize: "13px", color: "#475569", margin: "12px 0 0", lineHeight: 1.5 }}>{st.note}</p>
-      {app.admin_remarks && (
-        <div style={{ marginTop: "10px", background: "#f8faff", border: "1px solid #e5eaf5", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", color: "#334155" }}>
-          <strong>Remarks from admissions:</strong> {app.admin_remarks}
-        </div>
-      )}
+      <div className="card-body stack">
+        <Tracker status={app.status} />
+        <p className="small muted">{st.note}</p>
+        {app.admin_remarks && (
+          <div className="card card-sunken" style={{ padding: "12px 14px" }}>
+            <div className="stat-label" style={{ marginBottom: 4 }}>Remarks from admissions</div>
+            <p className="small">{app.admin_remarks}</p>
+          </div>
+        )}
 
-      <div style={{ marginTop: "14px", borderTop: "1px solid #f1f5f9", paddingTop: "12px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "6px", marginBottom: "8px" }}>
-          <strong style={{ fontSize: "13px", color: "#1e293b" }}>Documents</strong>
-          <span style={{ fontSize: "12px", color: missing ? "#b45309" : "#15803d", fontWeight: 600 }}>
-            {missing ? `${missing} required document${missing === 1 ? "" : "s"} missing` : "All required documents uploaded"}
-          </span>
+        <div>
+          <div className="row-between" style={{ marginBottom: 4 }}>
+            <h4>Documents</h4>
+            <Badge tone={missing ? "warning" : "success"}>
+              {missing ? `${missing} required missing` : "All required uploaded"}
+            </Badge>
+          </div>
+          <ul className="list">
+            {needed.map((r) => {
+              const files = uploadedFor(r.id);
+              return (
+                <li key={r.id} style={{ flexWrap: "wrap" }}>
+                  {files.length
+                    ? <CircleCheck size={18} style={{ color: "var(--c-success)", flexShrink: 0 }} aria-label="Uploaded" />
+                    : r.is_mandatory ? <Circle size={18} className="faint" style={{ flexShrink: 0 }} aria-label="Missing" />
+                    : <CircleDashed size={18} className="faint" style={{ flexShrink: 0 }} aria-label="Optional" />}
+                  <div style={{ minWidth: 0, flex: "1 1 200px" }}>
+                    <div className="small strong">{r.name}{!r.is_mandatory && <span className="muted" style={{ fontWeight: 400 }}> (if applicable)</span>}</div>
+                    {files.map((f) => <div key={f.id} className="xsmall muted" style={{ overflowWrap: "anywhere" }}>{f.file_name} · {timeAgo(f.created_at)}</div>)}
+                  </div>
+                  {!locked && (
+                    <button type="button" className={`btn btn-sm${files.length ? "" : " btn-primary"}`} onClick={() => pick(r.id)} disabled={busyDoc !== null}>
+                      {busyDoc === r.id ? <><span className="spinner" style={{ width: 14, height: 14 }} /> Uploading...</>
+                        : files.length ? <><RefreshCw size={13} /> Replace / add</> : <><Upload size={13} /> Upload</>}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {msg && <div style={{ marginTop: 8 }}><Alert tone={msg.ok ? "success" : "error"}>{msg.text}</Alert></div>}
+          <p className="hint" style={{ marginTop: 8 }}>PDF, JPG or PNG, up to 4 MB each.</p>
+          <input ref={fileRef} type="file" accept="application/pdf,image/jpeg,image/png" style={{ display: "none" }}
+            onChange={(e) => void upload(e.target.files?.[0])} />
         </div>
-        {needed.map((r) => {
-          const files = uploadedFor(r.id);
-          return (
-            <div key={r.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", padding: "8px 0", borderBottom: "1px solid #f8fafc", flexWrap: "wrap" }}>
-              <div style={{ minWidth: 0, flex: "1 1 200px" }}>
-                <div style={{ fontSize: "13px", color: "#334155", fontWeight: 500 }}>
-                  {files.length ? "✅" : r.is_mandatory ? "⬜" : "▫️"} {r.name}{!r.is_mandatory && <span style={{ color: "#94a3b8" }}> (if applicable)</span>}
-                </div>
-                {files.map((f) => <div key={f.id} style={{ fontSize: "11.5px", color: "#64748b", marginLeft: "22px", overflowWrap: "anywhere" }}>{f.file_name} · {timeAgo(f.created_at)}</div>)}
-              </div>
-              {!locked && (
-                <button type="button" onClick={() => pick(r.id)} disabled={busyDoc !== null}
-                  style={{ background: files.length ? "#fff" : "#2563eb", color: files.length ? "#2563eb" : "#fff", border: "1px solid #2563eb", borderRadius: "8px", padding: "6px 12px", fontSize: "12px", fontWeight: 600, cursor: busyDoc ? "wait" : "pointer" }}>
-                  {busyDoc === r.id ? "Uploading..." : files.length ? "Replace / add" : "Upload"}
-                </button>
-              )}
-            </div>
-          );
-        })}
-        {msg && <div style={{ fontSize: "12.5px", marginTop: "8px", color: msg.startsWith("✅") ? "#15803d" : "#b91c1c" }}>{msg}</div>}
-        <div style={{ fontSize: "11.5px", color: "#94a3b8", marginTop: "8px" }}>PDF, JPG or PNG, up to 4 MB each.</div>
-        <input ref={fileRef} type="file" accept="application/pdf,image/jpeg,image/png" style={{ display: "none" }}
-          onChange={(e) => void upload(e.target.files?.[0])} />
       </div>
-    </div>
+    </article>
   );
 }
 
@@ -122,34 +144,26 @@ export default function MyApplications() {
   const { data: required } = useApi<RequiredDoc[]>("/required-documents", []);
 
   return (
-    <div style={{ minHeight: "100vh", background: "#f0f4ff", fontFamily: "'Inter', sans-serif" }}>
-      <StudentNavbar />
-      <div style={{ maxWidth: 860, margin: "0 auto", padding: "24px 16px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "16px" }}>
-          <span onClick={() => navigate("/student/dashboard")} style={{ fontSize: "13px", color: "#2563eb", cursor: "pointer", fontWeight: 500 }}>Dashboard</span>
-          <span style={{ color: "#94a3b8" }}>/</span>
-          <span style={{ fontSize: "13px", color: "#64748b" }}>My Applications</span>
-        </div>
-        <h1 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "clamp(22px,4vw,30px)", color: "#1e293b", margin: "0 0 6px" }}>
-          My Applications
-        </h1>
-        <p style={{ color: "#64748b", fontSize: "14px", margin: "0 0 20px" }}>Track your status and upload the documents the admissions office needs.</p>
+    <StudentLayout title="My Applications">
+      <div className="page page-narrow">
+        <PageHeader eyebrow="My admission" title="My applications"
+          subtitle="Track your status and upload the documents the admissions office needs."
+          actions={apps.length > 0 ? <button type="button" className="btn" onClick={() => navigate("/student/eligibility")}>Apply to another program</button> : undefined} />
 
-        {error && <div style={{ ...card, color: "#b91c1c", marginBottom: "12px" }}>{error}</div>}
-        {loading && apps.length === 0 && <div style={card}>Loading...</div>}
+        {error && <div style={{ marginBottom: 12 }}><LoadError message={error} onRetry={reload} /></div>}
+        {loading && apps.length === 0 && <div className="card"><SkeletonRows rows={4} /></div>}
         {!loading && !error && apps.length === 0 && (
-          <div style={{ ...card, textAlign: "center" }}>
-            <p style={{ color: "#475569", margin: "0 0 12px" }}>You have not applied to any program yet.</p>
-            <button onClick={() => navigate("/student/eligibility")}
-              style={{ background: "#2563eb", color: "#fff", border: "none", borderRadius: "10px", padding: "10px 18px", fontWeight: 600, cursor: "pointer" }}>
-              Check eligibility and apply
-            </button>
+          <div className="card">
+            <Empty icon={FileStack} title="No applications yet"
+              action={<button type="button" className="btn btn-primary" onClick={() => navigate("/student/eligibility")}>Check eligibility and apply</button>}>
+              You have not applied to any program yet.
+            </Empty>
           </div>
         )}
-        <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+        <div className="stack">
           {apps.map((a) => <ApplicationCard key={a.id} app={a} required={required} onChanged={reload} />)}
         </div>
       </div>
-    </div>
+    </StudentLayout>
   );
 }

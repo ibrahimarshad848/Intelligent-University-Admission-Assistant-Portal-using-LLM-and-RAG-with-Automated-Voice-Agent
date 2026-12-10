@@ -1,5 +1,10 @@
 import { useNavigate } from "react-router-dom";
+import {
+  GraduationCap, FileStack, PhoneCall, Database, Download, ArrowRight, Bot, ClipboardCheck, Activity, Bell, MessageCircleQuestion,
+} from "lucide-react";
 import AdminLayout from "../../components/AdminLayout";
+import { PageHeader, Alert, LoadError, StatusBadge } from "../../components/ui";
+import { BRAND } from "@/brand";
 import { useApi } from "@/lib/useApi";
 import { api } from "@/lib/api";
 
@@ -29,25 +34,18 @@ async function exportApplications() {
   URL.revokeObjectURL(a.href);
 }
 
-const notifColor: Record<string, { bg: string; border: string; dot: string }> = {
-  error: { bg: "#fef2f2", border: "#fecaca", dot: "#ef4444" },
-  warning: { bg: "#fffbeb", border: "#fde68a", dot: "#f59e0b" },
-  info: { bg: "#eff6ff", border: "#bfdbfe", dot: "#3b82f6" },
-  success: { bg: "#f0fdf4", border: "#bbf7d0", dot: "#22c55e" },
-};
-
 export default function AdminDashboard() {
   const navigate = useNavigate();
-  const { data: d } = useApi<Dash | null>("/admin/dashboard", null);
+  const { data: d, loading, error, reload } = useApi<Dash | null>("/admin/dashboard", null);
   const { data: calls } = useApi<CallLog[]>("/admin/call-logs", []);
   const { data: topQ } = useApi<TopQ[]>("/admin/top-questions", []);
   const { data: status } = useApi<Status>("/admin/system-status", []);
   const n = (x: number | undefined) => (x ?? 0).toLocaleString();
   const stats = [
-    { label: "Students", value: n(d?.students), change: `${n(d?.programs)} programs`, icon: "🎓", color: "#2563eb" },
-    { label: "Applications", value: n(d?.applications), change: `${n(d?.pending)} pending`, icon: "📄", color: "#7c3aed" },
-    { label: "Automated Calls", value: n(d?.calls), change: "demo agent", icon: "📞", color: "#059669" },
-    { label: "RAG Sources Ready", value: n(d?.rag_sources_ready), change: "knowledge base", icon: "📈", color: "#f59e0b" },
+    { label: "Students", value: n(d?.students), change: `${n(d?.programs)} programs`, icon: GraduationCap, tone: "" },
+    { label: "Applications", value: n(d?.applications), change: `${n(d?.pending)} pending`, icon: FileStack, tone: "icon-tile-gold" },
+    { label: "Automated Calls", value: n(d?.calls), change: "demo agent", icon: PhoneCall, tone: "icon-tile-green" },
+    { label: "RAG Sources Ready", value: n(d?.rag_sources_ready), change: "knowledge base", icon: Database, tone: "icon-tile-ink" },
   ];
   const logs = calls.slice(0, 7).map((c) => ({
     id: c.id.slice(0, 6).toUpperCase(), type: "Call",
@@ -61,223 +59,122 @@ export default function AdminDashboard() {
     d ? { msg: `${n(d.approved)} approved · ${n(d.rejected)} rejected · ${n(d.under_review)} under review`, time: "today", type: "info" } : null,
   ].filter(Boolean) as { msg: string; time: string; type: string }[];
 
+  const toneOf = { error: "error", warning: "warning", info: "info", success: "success" } as const;
+
   return (
     <AdminLayout>
-      <div style={{ padding: "28px 32px" }}>
-        {/* Header */}
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "24px", flexWrap: "wrap", gap: "12px" }}>
-          <div>
-            <h1 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "22px", color: "#0f172a", margin: "0 0 4px" }}>
-              Admin Dashboard
-            </h1>
-            <p style={{ fontSize: "13px", color: "#64748b", margin: 0 }}>
-              {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · Indus University AI Admissions System
-            </p>
-          </div>
-          <button onClick={() => void exportApplications()}
-            style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "9px", padding: "8px 14px", fontSize: "13px", color: "#334155", cursor: "pointer", fontWeight: 500 }}>
-            📥 Export applications (CSV)
-          </button>
-        </div>
+      <div className="page">
+        <PageHeader eyebrow={new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+          title="Admin dashboard" subtitle={`${BRAND.university} admissions at a glance.`}
+          actions={<button type="button" className="btn" onClick={() => void exportApplications()}><Download size={16} aria-hidden /> Export applications (CSV)</button>} />
 
-        {/* Stats row */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "16px", marginBottom: "24px" }}>
-          {stats.map(s => (
-            <div key={s.label} style={{
-              background: "#fff", borderRadius: "12px",
-              border: "1px solid #e5eaf5", padding: "18px 20px",
-              boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
-            }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "10px" }}>
-                <span style={{ fontSize: "20px" }}>{s.icon}</span>
-                <span style={{
-                  fontSize: "11px", fontWeight: 700, color: "#22c55e",
-                  background: "#f0fdf4", padding: "2px 7px", borderRadius: "6px",
-                }}>{s.change}</span>
-              </div>
-              <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "24px", color: s.color }}>{s.value}</div>
-              <div style={{ fontSize: "12px", color: "#64748b" }}>{s.label}</div>
-            </div>
-          ))}
-        </div>
+        {error && <div style={{ marginBottom: 16 }}><LoadError message={error} onRetry={reload} /></div>}
 
-        {/* Middle row */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px", marginBottom: "20px" }}>
-          {/* Logs */}
-          <div style={{
-            background: "#fff", borderRadius: "14px",
-            border: "1px solid #e5eaf5", padding: "20px",
-            boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
-          }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
-              <div>
-                <h3 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "15px", color: "#0f172a", margin: 0 }}>
-                  Recent Automated Calls
-                </h3>
-                <p style={{ fontSize: "12px", color: "#64748b", margin: "2px 0 0" }}>Latest calls made by the AI voice agent</p>
-              </div>
-              <button onClick={() => navigate("/admin/calls")} style={{ background: "none", border: "none", color: "#2563eb", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}>Open →</button>
-            </div>
-            {logs.length === 0 && <p style={{ fontSize: "12.5px", color: "#94a3b8", margin: "14px 0 0" }}>No calls yet. Start a demo call from Automated Calls.</p>}
-            <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "12px" }}>
-              <thead>
-                <tr>
-                  {["ID", "TYPE", "RECIPIENT", "SUBJECT"].map(h => (
-                    <th key={h} style={{
-                      fontSize: "10px", fontWeight: 700, color: "#94a3b8",
-                      letterSpacing: "0.06em", textAlign: "left",
-                      padding: "6px 8px", borderBottom: "1px solid #f1f5f9",
-                    }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {logs.map(row => (
-                  <tr key={row.id} style={{ cursor: "pointer" }}
-                    onMouseEnter={(e) => { (e.currentTarget as HTMLTableRowElement).style.background = "#f8faff"; }}
-                    onMouseLeave={(e) => { (e.currentTarget as HTMLTableRowElement).style.background = ""; }}
-                    onClick={() => navigate("/admin/communication")}
-                  >
-                    <td style={{ padding: "7px 8px", fontSize: "12px", color: "#64748b", borderBottom: "1px solid #f8faff" }}>{row.id}</td>
-                    <td style={{ padding: "7px 8px", borderBottom: "1px solid #f8faff" }}>
-                      <span style={{
-                        padding: "2px 8px", borderRadius: "6px", fontSize: "11px", fontWeight: 600,
-                        background: row.type === "Email" ? "#eff6ff" : "#f0fdf4",
-                        color: row.type === "Email" ? "#2563eb" : "#15803d",
-                      }}>{row.type === "Email" ? "✉️ Email" : "📞 Call"}</span>
-                    </td>
-                    <td style={{ padding: "7px 8px", fontSize: "12px", color: "#334155", borderBottom: "1px solid #f8faff" }}>{row.recipient}</td>
-                    <td style={{ padding: "7px 8px", fontSize: "12px", color: "#64748b", borderBottom: "1px solid #f8faff" }}>{row.subject}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* RAG Trending */}
-          <div style={{
-            background: "#fff", borderRadius: "14px",
-            border: "1px solid #e5eaf5", padding: "20px",
-            boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
-          }}>
-            <h3 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "15px", color: "#0f172a", margin: "0 0 4px" }}>
-              Most Asked Questions
-            </h3>
-            <p style={{ fontSize: "12px", color: "#64748b", margin: "0 0 16px" }}>What students ask the AI chat most often</p>
-            {trendingQ.length === 0 && <p style={{ fontSize: "12.5px", color: "#94a3b8", margin: 0 }}>No student questions yet.</p>}
-            {trendingQ.map((q, i) => (
-              <div
-                key={i}
-                onClick={() => navigate("/admin/ai")}
-                style={{
-                  display: "flex", gap: "10px", alignItems: "center",
-                  padding: "10px 0", borderBottom: i < trendingQ.length - 1 ? "1px solid #f1f5f9" : "none",
-                  cursor: "pointer",
-                }}
-              >
-                <span style={{
-                  width: 24, height: 24, borderRadius: "50%",
-                  background: "#eff6ff", color: "#2563eb",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  fontSize: "11px", fontWeight: 700, flexShrink: 0,
-                }}>{i + 1}</span>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: "12.5px", color: "#334155", lineHeight: 1.4 }}>{q.q}</div>
-                  <div style={{ fontSize: "11px", color: "#94a3b8" }}>
-                    {q.hits} <span style={{ color: q.change.startsWith("+") ? "#22c55e" : "#ef4444" }}>{q.change}</span>
-                  </div>
+        <div className="grid-4" style={{ marginBottom: 20 }}>
+          {stats.map(s => {
+            const Icon = s.icon;
+            return (
+              <div key={s.label} className="card row" style={{ alignItems: "flex-start" }}>
+                <span className={`icon-tile ${s.tone}`} aria-hidden><Icon size={19} /></span>
+                <div className="stat">
+                  <span className="stat-label">{s.label}</span>
+                  <span className="stat-value">{loading && !d ? <span className="skeleton" style={{ display: "inline-block", width: 56, height: 26 }} /> : s.value}</span>
+                  <span className="stat-note">{s.change}</span>
                 </div>
               </div>
-            ))}
-          </div>
+            );
+          })}
         </div>
 
-        {/* Bottom row */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
-          {/* Notifications */}
-          <div style={{
-            background: "#fff", borderRadius: "14px",
-            border: "1px solid #e5eaf5", padding: "20px",
-            boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
-          }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "14px" }}>
+        <div className="grid-2" style={{ marginBottom: 20, alignItems: "start" }}>
+          <section className="card card-flush">
+            <div className="card-head">
               <div>
-                <h3 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "15px", color: "#0f172a", margin: 0 }}>Notification Center</h3>
-                <p style={{ fontSize: "12px", color: "#64748b", margin: "2px 0 0" }}>System alerts and status updates</p>
+                <h3 className="row" style={{ gap: 8 }}><PhoneCall size={17} className="faint" aria-hidden /> Recent automated calls</h3>
+                <p className="xsmall muted" style={{ marginTop: 2 }}>Latest calls made by the AI voice agent</p>
               </div>
+              <button type="button" className="btn btn-sm" onClick={() => navigate("/admin/calls")}>Open <ArrowRight size={14} /></button>
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-              {notifications.map((n, i) => {
-                const nc = notifColor[n.type];
+            {logs.length === 0 ? <p className="small muted card-body">No calls yet. Start a demo call from Automated Calls.</p> : (
+              <div style={{ overflowX: "auto" }}>
+                <table className="table">
+                  <thead><tr><th>ID</th><th>Student</th><th>Purpose</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {calls.slice(0, 7).map((c, i) => (
+                      <tr key={c.id} style={{ cursor: "pointer" }} onClick={() => navigate("/admin/communication")}>
+                        <td className="muted xsmall" style={{ fontFamily: "ui-monospace, monospace" }}>{logs[i].id}</td>
+                        <td className="strong small">{logs[i].recipient}</td>
+                        <td className="small muted">{(c.purpose ?? "call").replace(/_/g, " ")}</td>
+                        <td><StatusBadge status={c.status} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="card">
+            <h3 className="row" style={{ gap: 8 }}><MessageCircleQuestion size={17} className="faint" aria-hidden /> Most asked questions</h3>
+            <p className="xsmall muted" style={{ margin: "2px 0 10px" }}>What students ask the AI chat most often</p>
+            {trendingQ.length === 0 ? <p className="small muted">No student questions yet.</p> : (
+              <ul className="list">
+                {trendingQ.map((q, i) => (
+                  <li key={i}>
+                    <button type="button" className="list-btn" onClick={() => navigate("/admin/ai")}>
+                      <span className="avatar avatar-sm" style={{ width: 24, height: 24, fontSize: 11 }} aria-hidden>{i + 1}</span>
+                      <span className="small grow">{q.q}</span>
+                      <span className="badge badge-neutral">{q.hits}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        <div className="grid-2" style={{ alignItems: "start" }}>
+          <section className="card">
+            <h3 className="row" style={{ gap: 8 }}><Bell size={17} className="faint" aria-hidden /> Notification center</h3>
+            <p className="xsmall muted" style={{ margin: "2px 0 12px" }}>System alerts and status updates</p>
+            <div className="stack-sm">
+              {notifications.length === 0 && <p className="small muted">{loading ? "Loading..." : "Nothing needs your attention."}</p>}
+              {notifications.map((n, i) => (
+                <Alert key={i} tone={toneOf[n.type as keyof typeof toneOf] ?? "info"}>{n.msg}<span className="xsmall" style={{ opacity: 0.7 }}> · {n.time}</span></Alert>
+              ))}
+            </div>
+          </section>
+
+          <section className="card">
+            <h3>Quick actions</h3>
+            <p className="xsmall muted" style={{ margin: "2px 0 12px" }}>Frequently used admin operations</p>
+            <div className="grid-2 keep-cols" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10, marginBottom: 16 }}>
+              {[
+                { label: "Review applications", icon: ClipboardCheck, route: "/admin/applications" },
+                { label: "Start a demo call", icon: PhoneCall, route: "/admin/calls" },
+                { label: "Add AI knowledge", icon: Database, route: "/admin/rag" },
+                { label: "Test the AI", icon: Bot, route: "/admin/ai" },
+              ].map(a => {
+                const Icon = a.icon;
                 return (
-                  <div key={i} style={{
-                    background: nc.bg, border: `1px solid ${nc.border}`,
-                    borderRadius: "10px", padding: "10px 14px",
-                    display: "flex", gap: "10px", alignItems: "flex-start",
-                  }}>
-                    <span style={{ width: 8, height: 8, borderRadius: "50%", background: nc.dot, marginTop: 4, flexShrink: 0 }} />
-                    <div>
-                      <div style={{ fontSize: "12.5px", color: "#334155", lineHeight: 1.4 }}>{n.msg}</div>
-                      <div style={{ fontSize: "11px", color: "#94a3b8", marginTop: "2px" }}>{n.time}</div>
-                    </div>
-                  </div>
+                  <button key={a.label} type="button" className="card card-link stack-sm" style={{ padding: 14, alignItems: "center", textAlign: "center" }} onClick={() => navigate(a.route)}>
+                    <span className="icon-tile icon-tile-sm" aria-hidden><Icon size={16} /></span>
+                    <span className="small strong">{a.label}</span>
+                  </button>
                 );
               })}
             </div>
-          </div>
-
-          {/* Quick Actions */}
-          <div style={{
-            background: "#fff", borderRadius: "14px",
-            border: "1px solid #e5eaf5", padding: "20px",
-            boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
-          }}>
-            <h3 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "15px", color: "#0f172a", margin: "0 0 4px" }}>
-              Quick Actions
-            </h3>
-            <p style={{ fontSize: "12px", color: "#64748b", margin: "0 0 16px" }}>Frequently used admin operations</p>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "16px" }}>
-              {[
-                { label: "Review Applications", icon: "📄", route: "/admin/applications" },
-                { label: "Start a Demo Call", icon: "📞", route: "/admin/calls" },
-                { label: "Add AI Knowledge", icon: "🗄️", route: "/admin/rag" },
-                { label: "Test the AI", icon: "🤖", route: "/admin/ai" },
-              ].map(a => (
-                <button
-                  key={a.label}
-                  onClick={() => navigate(a.route)}
-                  style={{
-                    padding: "14px 12px", background: "#f8faff",
-                    border: "1.5px solid #e5eaf5", borderRadius: "12px",
-                    display: "flex", flexDirection: "column", alignItems: "center", gap: "6px",
-                    cursor: "pointer", transition: "all 0.2s",
-                  }}
-                  onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#2563eb"; e.currentTarget.style.background = "#eff6ff"; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#e5eaf5"; e.currentTarget.style.background = "#f8faff"; }}
-                >
-                  <span style={{ fontSize: "22px" }}>{a.icon}</span>
-                  <span style={{ fontSize: "12px", color: "#334155", fontWeight: 500, textAlign: "center" }}>{a.label}</span>
-                </button>
-              ))}
-            </div>
-            {/* System status */}
-            <div style={{
-              background: "#f8faff", borderRadius: "10px",
-              border: "1px solid #e5eaf5", padding: "12px 14px",
-            }}>
-              <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 600, marginBottom: "8px" }}>System Status</div>
-              {status.length === 0 && <div style={{ fontSize: "12px", color: "#94a3b8" }}>Checking...</div>}
+            <div className="card card-sunken" style={{ padding: "12px 14px" }}>
+              <div className="stat-label row" style={{ gap: 6, marginBottom: 8 }}><Activity size={13} aria-hidden /> System status</div>
+              {status.length === 0 && <div className="small muted">Checking...</div>}
               {status.map(s => (
-                <div key={s.label} style={{ display: "flex", justifyContent: "space-between", gap: "8px", padding: "3px 0" }}>
-                  <span style={{ fontSize: "12.5px", color: "#475569" }}>{s.label}</span>
-                  <span title={s.detail} style={{
-                    fontSize: "12px", fontWeight: 600, textAlign: "right",
-                    color: s.ok ? "#22c55e" : "#f59e0b",
-                  }}>● {s.detail}</span>
+                <div key={s.label} className="row-between small" style={{ padding: "4px 0", flexWrap: "nowrap" }}>
+                  <span>{s.label}</span>
+                  <span className={`badge ${s.ok ? "badge-success" : "badge-warning"} badge-dot`} title={s.detail} style={{ textTransform: "none", letterSpacing: 0, maxWidth: "60%", overflow: "hidden", textOverflow: "ellipsis" }}>{s.detail}</span>
                 </div>
               ))}
             </div>
-          </div>
+          </section>
         </div>
       </div>
     </AdminLayout>

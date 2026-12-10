@@ -23,11 +23,12 @@ const NatureParallax = lazy(() => import("./pages/NatureParallax"));
 const AdminMagicLink = lazy(() => import("./pages/AdminMagicLink"));
 const SetPassword = lazy(() => import("./pages/SetPassword"));
 import RequireRole from "./lib/RequireRole";
+import { Loading } from "./components/ui";
 
 export default function App() {
   return (
     <BrowserRouter>
-      <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: "#64748b", fontFamily: "Inter, sans-serif" }}>Loading...</div>}>
+      <Suspense fallback={<div style={{ minHeight: "60vh", display: "grid", placeItems: "center" }}><Loading /></div>}>
       <Routes>
         <Route path="/" element={<LoginPage />} />
         <Route path="/login" element={<LoginPage />} />
