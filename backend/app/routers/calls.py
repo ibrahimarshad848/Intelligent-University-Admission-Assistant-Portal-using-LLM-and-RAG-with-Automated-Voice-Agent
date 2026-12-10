@@ -78,4 +78,4 @@ async def retell_knowledge(request: Request, x_retell_signature: str | None = He
     if not question:
         return {"answer": "Please ask a question."}
     question = question[:1000]
-    return {"answer": rag.answer(db, question)["answer"]}
+    return {"answer": rag.answer(db, question, voice=True)["answer"]}

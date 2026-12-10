@@ -146,10 +146,18 @@ def start_web_call(db: Client, student_id: str, application_id: str | None, purp
         "started_by_role": started_by_role, "agent_name": s.retell_agent_name, "language": language,
     }).execute().data[0]
     L = LANG[language]
+    try:
+        progs = db.table("programs").select("name").eq("is_active", True).order("name").execute().data or []
+    except Exception:  # noqa: BLE001
+        progs = []
+    plist = ", ".join(p["name"] for p in progs)
+    known = (f" Programs Indus University offers: {plist}. For fees, eligibility, scholarships, dates and documents "
+             "call the function ask_indus_knowledge.") if plist else ""
     dyn = {**{k: str(v) for k, v in ctx.items()}, "agent_name": s.retell_agent_name,
            "call_language": L["name"], "language_rule": L["rule"],
            # The live agent prompt already prints {{call_purpose}}, so the language rule rides along with it.
-           "call_purpose": f"{purpose}. {L['rule']}"}
+           "programs_list": plist,
+           "call_purpose": f"{purpose}. {L['rule']}{known}"}
     base = {"agent_id": agent_id, "metadata": {"call_log_id": log["id"], "language": language},
             "retell_llm_dynamic_variables": dyn}
     full = _override(language, ctx["student_name"])
