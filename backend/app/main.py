@@ -8,7 +8,7 @@ import os
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from supabase import Client
 
 from .config import get_settings
@@ -65,6 +65,31 @@ def keepalive(authorization: str | None = Header(None), db: Client = Depends(get
     from .services import mailer
     retried = mailer.retry_failed(db) if mailer.configured() else None
     return {"status": "ok", "emails": retried}
+
+
+@app.get("/cron/reminders", include_in_schema=False)
+def cron_reminders(authorization: str | None = Header(None), db: Client = Depends(get_db)):
+    """Called every 5 minutes by Supabase pg_cron. Safe to call any time: it only sends reminders
+    that are due, once per student session."""
+    secret = os.getenv("CRON_SECRET")
+    if secret and authorization and authorization != f"Bearer {secret}":
+        raise HTTPException(401, "Unauthorized")
+    from .ratelimit import limit
+    from .services import reminders
+    limit(db, "cron-reminders", 3, 60, "Too many runs")
+    return reminders.run(db)
+
+
+@app.get("/reminders/unsubscribe", include_in_schema=False, response_class=HTMLResponse)
+def unsubscribe(u: str, t: str, db: Client = Depends(get_db)):
+    import hmac as _h
+    from .services import reminders
+    if not _h.compare_digest(t, reminders.unsubscribe_token(u)):
+        raise HTTPException(400, "This link is not valid.")
+    db.table("profiles").update({"email_reminders": False}).eq("id", u).execute()
+    return ("<html><body style='font-family:Arial;text-align:center;padding:60px'>"
+            "<h2>You will not get reminder emails any more.</h2>"
+            "<p>Important emails about your application will still come.</p></body></html>")
 
 
 app.include_router(auth.router)
