@@ -18,6 +18,7 @@ export default function LoginPage() {
       <AnimatedBackground />
       <Navbar />
       <main
+        className="login-main"
         style={{
           flex: 1,
           display: "flex",
@@ -25,7 +26,7 @@ export default function LoginPage() {
           justifyContent: "center",
           position: "relative",
           zIndex: 10,
-          paddingTop: "84px",
+          paddingTop: "84px", // index.css (.login-main) trims this on phones, where the top bar is hidden
           paddingBottom: "32px",
         }}
       >

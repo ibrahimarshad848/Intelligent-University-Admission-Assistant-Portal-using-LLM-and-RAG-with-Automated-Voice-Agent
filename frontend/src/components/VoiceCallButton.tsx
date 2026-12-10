@@ -6,7 +6,7 @@ import { useVoiceCall } from "@/lib/useVoiceCall";
 export default function VoiceCallButton({ style, compact }: { style?: CSSProperties; compact?: boolean }) {
   const call = useVoiceCall("/student/voice-call");
   const [open, setOpen] = useState(false);
-  const begin = () => { setOpen(true); void call.start(); };
+  const begin = () => { call.reset(); setOpen(true); };
   const close = () => { call.hangUp(); call.reset(); setOpen(false); };
 
   return (
@@ -20,7 +20,8 @@ export default function VoiceCallButton({ style, compact }: { style?: CSSPropert
       }}>
         📞 Call Admission Agent
       </button>
-      {open && <CallPopup call={call} onClose={close} onRetry={() => void call.start()}
+      {open && <CallPopup call={call} onClose={close} onRetry={call.reset}
+        onChoose={(language) => void call.start({ language })}
         subtitle="Ask about programs, fees, eligibility, deadlines or your application" />}
     </>
   );

@@ -5,6 +5,7 @@ import { clock, type useVoiceCall } from "@/lib/useVoiceCall";
 type Call = ReturnType<typeof useVoiceCall>;
 
 const STATUS_TEXT: Record<string, string> = {
+  idle: "Choose a language to start the call",
   mic: "Checking your microphone...",
   connecting: "Calling...",
   live: "",
@@ -13,12 +14,15 @@ const STATUS_TEXT: Record<string, string> = {
 };
 
 /** Phone-style call screen shown on top of the page while a student (or admin) talks to the AI agent. */
-export default function CallPopup({ call, onClose, onRetry, subtitle }: {
-  call: Call; onClose: () => void; onRetry: () => void; subtitle?: string;
+export type CallLang = "ur" | "en";
+
+export default function CallPopup({ call, onClose, onRetry, onChoose, subtitle }: {
+  call: Call; onClose: () => void; onRetry: () => void; onChoose: (lang: CallLang) => void; subtitle?: string;
 }) {
   const { status, error, muted, agentTalking, lines, seconds, info } = call;
   const name = info?.agent?.name ?? "Ayesha";
   const role = info?.agent?.role ?? "Indus University admission assistant";
+  const choosing = status === "idle";
   const active = status === "mic" || status === "connecting" || status === "live";
   const box = useRef<HTMLDivElement>(null);
 
@@ -89,6 +93,10 @@ export default function CallPopup({ call, onClose, onRetry, subtitle }: {
                 </span>
               </>
             ) : status === "ended" ? `${STATUS_TEXT.ended}${seconds ? ` · ${clock(seconds)}` : ""}` : STATUS_TEXT[status]}
+            {info?.language && !choosing && status !== "error" && (
+              <span style={{ fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 999,
+                background: "rgba(255,255,255,0.12)", color: "#fff" }}>{info.language === "ur" ? "اردو" : "English"}</span>
+            )}
           </div>
           {status === "live" && (
             <div aria-hidden style={{ display: "flex", gap: 4, justifyContent: "center", alignItems: "center", height: 24, marginTop: 6 }}>
@@ -100,6 +108,34 @@ export default function CallPopup({ call, onClose, onRetry, subtitle }: {
           )}
         </div>
 
+        {choosing && (
+          <div style={{ padding: "8px 20px 22px" }}>
+            <div style={{ textAlign: "center", fontSize: 13, color: "rgba(255,255,255,0.75)", marginBottom: 12 }}>
+              آپ کس زبان میں بات کرنا چاہتے ہیں؟ · Which language do you want to talk in?
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              {([["ur", "اردو", "Urdu"], ["en", "English", "انگریزی"]] as const).map(([k, big, small]) => (
+                <button key={k} onClick={() => onChoose(k)} style={{
+                  padding: "16px 10px", borderRadius: 16, cursor: "pointer", color: "#fff",
+                  border: "1.5px solid rgba(255,255,255,0.25)", background: k === "ur" ? "#15803d" : "#1d4ed8",
+                  fontFamily: "inherit", boxShadow: "0 6px 16px rgba(0,0,0,0.25)",
+                }}>
+                  <div style={{ fontSize: 22, fontWeight: 700 }}>{big}</div>
+                  <div style={{ fontSize: 12, opacity: 0.8 }}>{small}</div>
+                </button>
+              ))}
+            </div>
+            <div style={{ textAlign: "center", fontSize: 11, color: "rgba(255,255,255,0.5)", marginTop: 10 }}>
+              {name} will speak only this language for the whole call.
+            </div>
+            <div style={{ textAlign: "center", marginTop: 14 }}>
+              <button onClick={onClose} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.7)",
+                cursor: "pointer", fontSize: 13, textDecoration: "underline" }}>Cancel</button>
+            </div>
+          </div>
+        )}
+
+        {!choosing && <>
         {/* Live captions */}
         <div ref={box} style={{ margin: "6px 16px 0", height: 150, overflowY: "auto", background: "rgba(255,255,255,0.05)",
           borderRadius: 14, padding: "10px 12px", fontSize: 13, lineHeight: 1.45 }}>
@@ -166,6 +202,7 @@ export default function CallPopup({ call, onClose, onRetry, subtitle }: {
             </>
           )}
         </div>
+        </>}
         <div style={{ fontSize: 10.5, color: "rgba(255,255,255,0.4)", textAlign: "center", padding: "0 16px 14px" }}>
           You are talking to an AI voice agent. This call is recorded for the admissions office.
         </div>
