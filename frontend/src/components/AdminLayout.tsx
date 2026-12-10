@@ -36,7 +36,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <aside className={`admin-sidebar${menuOpen ? " open" : ""}`} style={{
         width: 220, background: "#0f172a", flexShrink: 0,
         display: "flex", flexDirection: "column",
-        position: "sticky", top: 0, height: "100vh",
+        // Stays in place while the page scrolls; scrolls by itself only if the screen is very short / zoomed.
+        position: "sticky", top: 0, height: "100vh", alignSelf: "flex-start", overflowY: "auto", zIndex: 40,
       }}>
         {/* Logo */}
         <div
@@ -130,7 +131,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </aside>
 
       {/* Main content */}
-      <main className="admin-main" style={{ flex: 1, background: "#f8faff", overflow: "auto", minWidth: 0 }}>
+      <main className="admin-main" style={{ flex: 1, background: "#f8faff", minWidth: 0 }}>
         {children}
       </main>
     </div>

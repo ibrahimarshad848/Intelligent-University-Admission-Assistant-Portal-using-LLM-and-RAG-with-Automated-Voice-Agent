@@ -83,7 +83,9 @@ input:-webkit-autofill:focus {
 /* ───────────── Responsive layer (phones and tablets) ─────────────
    Most pages use inline styles, which cannot hold media queries, so these rules
    adapt them by their inline grid / width values. */
-html, body { max-width: 100%; overflow-x: hidden; }
+/* "clip" (not "hidden"): hidden turns <body> into its own scroll box, which breaks
+   position: sticky (admin sidebar) and can block scrolling on zoomed pages. */
+html, body { max-width: 100%; overflow-x: clip; }
 img, video, canvas, svg { max-width: 100%; }
 
 @media (max-width: 900px) {
