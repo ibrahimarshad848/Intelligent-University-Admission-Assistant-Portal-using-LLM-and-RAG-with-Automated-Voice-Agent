@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { GraduationCap, Wallet, Award, CalendarDays, FolderCheck, Plus, Search, Pencil, Trash2, Save, X } from "lucide-react";
 import AdminLayout from "../../components/AdminLayout";
+import { PageHeader, Alert, Empty, SkeletonRows } from "../../components/ui";
 import { api } from "@/lib/api";
 
 type Row = Record<string, unknown> & { id: string };
@@ -14,6 +16,8 @@ const GROUPS: [string, string][] = [
 ];
 const GROUP_NAME = new Map(GROUPS);
 const money = (v: unknown) => (v == null || v === "" ? "-" : `Rs ${Number(v).toLocaleString("en-PK")}`);
+
+const ICONS: Record<string, typeof GraduationCap> = { programs: GraduationCap, fees: Wallet, scholarships: Award, deadlines: CalendarDays, docs: FolderCheck };
 
 const ENTITIES: Entity[] = [
   { key: "programs", label: "Programs", path: "programs",
@@ -74,11 +78,6 @@ const ENTITIES: Entity[] = [
     ] },
 ];
 
-const inputStyle: React.CSSProperties = {
-  width: "100%", padding: "9px 12px", border: "1.5px solid #e2e8f0", borderRadius: "9px",
-  fontSize: "13px", color: "#334155", background: "#fff", boxSizing: "border-box", fontFamily: "'Inter', sans-serif",
-};
-
 function emptyFor(e: Entity): Record<string, unknown> {
   const o: Record<string, unknown> = {};
   for (const f of e.fields) o[f.key] = f.kind === "bool" ? true : f.kind === "groups" || f.kind === "list" ? [] : "";
@@ -92,7 +91,7 @@ export default function UniversityData() {
   const [rows, setRows] = useState<Row[]>([]);
   const [programs, setPrograms] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [form, setForm] = useState<Record<string, unknown> | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -105,7 +104,7 @@ export default function UniversityData() {
     try {
       const [r, p] = await Promise.all([api<Row[]>(`/admin/${e.path}`), api<Row[]>("/admin/programs")]);
       setRows(r); setPrograms(p.sort((a, b) => String(a.name).localeCompare(String(b.name))));
-    } catch (err) { setMsg(`⚠️ ${(err as Error).message}`); }
+    } catch (err) { setMsg({ ok: false, text: `${(err as Error).message}` }); }
     setLoading(false);
   };
   useEffect(() => { void load(tab); setForm(null); setEditId(null); setQ(""); }, [tab]);
@@ -122,7 +121,7 @@ export default function UniversityData() {
     const body: Record<string, unknown> = {};
     for (const f of tab.fields) {
       const v = form[f.key];
-      if (f.required && (v === "" || v == null)) { setMsg(`⚠️ "${f.label}" is required.`); return; }
+      if (f.required && (v === "" || v == null)) { setMsg({ ok: false, text: `"${f.label}" is required.` }); return; }
       if (f.kind === "number") { if (v !== "" && v != null) body[f.key] = Number(v); }
       else if (f.kind === "program" || f.kind === "date") body[f.key] = v === "" ? null : v;
       else if (f.kind === "list") body[f.key] = Array.isArray(v) ? v : String(v).split(",").map((s) => s.trim()).filter(Boolean);
@@ -130,121 +129,121 @@ export default function UniversityData() {
       else body[f.key] = v;
     }
     if (tab.key === "programs" && (Number(body.min_percentage) < 0 || Number(body.min_percentage) > 100)) {
-      setMsg("⚠️ Minimum % must be between 0 and 100."); return;
+      setMsg({ ok: false, text: "Minimum % must be between 0 and 100." }); return;
     }
     setBusy(true); setMsg(null);
     try {
       if (editId) await api(`/admin/${tab.path}/${editId}`, { method: "PATCH", json: body });
       else await api(`/admin/${tab.path}`, { method: "POST", json: body });
-      setMsg(editId ? "✅ Saved." : "✅ Added."); setForm(null); setEditId(null); await load(tab);
-    } catch (err) { setMsg(`⚠️ ${(err as Error).message}`); }
+      setMsg({ ok: true, text: editId ? "Saved." : "Added." }); setForm(null); setEditId(null); await load(tab);
+    } catch (err) { setMsg({ ok: false, text: `${(err as Error).message}` }); }
     setBusy(false);
   };
 
   const remove = async (r: Row) => {
     const name = tab.title(r, progNames);
     if (!window.confirm(`Delete "${name}"? This cannot be undone.`)) return;
-    try { await api(`/admin/${tab.path}/${r.id}`, { method: "DELETE" }); setMsg("✅ Deleted."); await load(tab); }
-    catch (err) { setMsg(`⚠️ ${(err as Error).message}`); }
+    try { await api(`/admin/${tab.path}/${r.id}`, { method: "DELETE" }); setMsg({ ok: true, text: "Deleted." }); await load(tab); }
+    catch (err) { setMsg({ ok: false, text: `${(err as Error).message}` }); }
   };
 
   const set = (k: string, v: unknown) => setForm((f) => ({ ...(f ?? {}), [k]: v }));
   const shown = rows.filter((r) => !q || `${tab.title(r, progNames)} ${tab.sub(r, progNames)}`.toLowerCase().includes(q.toLowerCase()));
 
+  const single = tab.label.replace(/s$/, "");
+
   return (
     <AdminLayout>
-      <div style={{ padding: "28px 32px" }}>
-        <h1 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "22px", color: "#0f172a", margin: "0 0 4px" }}>University Data</h1>
-        <p style={{ fontSize: "13px", color: "#64748b", margin: "0 0 18px" }}>
-          Programs, merit criteria, fees, scholarships, deadlines and documents that students see. Eligibility checks use these values.
-        </p>
+      <div className="page">
+        <PageHeader eyebrow="Knowledge" title="University data"
+          subtitle="Programs, merit criteria, fees, scholarships, deadlines and documents that students see. Eligibility checks use these values." />
 
-        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "16px" }}>
-          {ENTITIES.map((e) => (
-            <button key={e.key} onClick={() => setTab(e)} style={{
-              padding: "8px 14px", borderRadius: "9px", border: "1.5px solid", fontSize: "13px", fontWeight: 600, cursor: "pointer",
-              borderColor: tab.key === e.key ? "#2563eb" : "#e2e8f0", background: tab.key === e.key ? "#2563eb" : "#fff",
-              color: tab.key === e.key ? "#fff" : "#475569",
-            }}>{e.label}</button>
-          ))}
+        <div className="segmented segmented-fit" role="tablist" aria-label="Data type" style={{ marginBottom: 16, width: "fit-content", maxWidth: "100%" }}>
+          {ENTITIES.map((e) => {
+            const Icon = ICONS[e.key];
+            return <button key={e.key} type="button" role="tab" aria-selected={tab.key === e.key} onClick={() => setTab(e)}><Icon size={15} aria-hidden /> {e.label}</button>;
+          })}
         </div>
 
-        {msg && <div style={{ fontSize: "13px", color: "#334155", background: "#f8faff", border: "1px solid #e2e8f0", borderRadius: "9px", padding: "9px 12px", marginBottom: "12px" }}>{msg}</div>}
+        {msg && <div style={{ marginBottom: 12 }}><Alert tone={msg.ok ? "success" : "error"}>{msg.text}</Alert></div>}
 
         {form ? (
-          <div style={{ background: "#fff", border: "1px solid #e5eaf5", borderRadius: "14px", padding: "20px", marginBottom: "16px" }}>
-            <h3 style={{ fontFamily: "'Poppins', sans-serif", fontSize: "15px", margin: "0 0 14px", color: "#0f172a" }}>
-              {editId ? "Edit" : "Add"} {tab.label.replace(/s$/, "")}
-            </h3>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px" }}>
-              {tab.fields.map((f) => (
-                <div key={f.key} style={{ gridColumn: f.kind === "textarea" || f.kind === "groups" ? "1 / -1" : undefined }}>
-                  <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "#475569", marginBottom: "5px" }}>
-                    {f.label}{f.required ? " *" : ""}
-                  </label>
-                  {f.kind === "textarea" ? (
-                    <textarea rows={3} value={String(form[f.key] ?? "")} onChange={(e) => set(f.key, e.target.value)} style={{ ...inputStyle, resize: "vertical" }} />
-                  ) : f.kind === "bool" ? (
-                    <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", color: "#334155" }}>
-                      <input type="checkbox" checked={Boolean(form[f.key])} onChange={(e) => set(f.key, e.target.checked)} /> Yes
-                    </label>
-                  ) : f.kind === "program" ? (
-                    <select value={String(form[f.key] ?? "")} onChange={(e) => set(f.key, e.target.value)} style={inputStyle}>
-                      <option value="">{f.required ? "Select a program" : "All programs"}</option>
-                      {programs.map((p) => <option key={p.id} value={p.id}>{String(p.name)}</option>)}
-                    </select>
-                  ) : f.kind === "groups" ? (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
-                      {GROUPS.map(([v, l]) => {
-                        const cur = (form[f.key] as string[]) ?? [];
-                        return (
-                          <label key={v} style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "13px", color: "#334155" }}>
-                            <input type="checkbox" checked={cur.includes(v)}
-                              onChange={(e) => set(f.key, e.target.checked ? [...cur, v] : cur.filter((x) => x !== v))} /> {l}
-                          </label>
-                        );
-                      })}
-                    </div>
-                  ) : f.kind === "list" ? (
-                    <input value={Array.isArray(form[f.key]) ? (form[f.key] as string[]).join(", ") : String(form[f.key] ?? "")}
-                      onChange={(e) => set(f.key, e.target.value)} style={inputStyle} />
-                  ) : (
-                    <input type={f.kind === "number" ? "number" : f.kind === "date" ? "date" : "text"} min={f.kind === "number" ? 0 : undefined}
-                      value={String(form[f.key] ?? "")} onChange={(e) => set(f.key, e.target.value)} style={inputStyle} />
-                  )}
-                </div>
-              ))}
+          <form className="card card-accent" style={{ marginBottom: 16 }} noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
+            <h3 style={{ marginBottom: 14 }}>{editId ? "Edit" : "Add"} {single.toLowerCase()}</h3>
+            <div className="grid-2">
+              {tab.fields.map((f) => {
+                const id = `ud-${f.key}`;
+                return (
+                  <div key={f.key} className="field" style={{ gridColumn: f.kind === "textarea" || f.kind === "groups" ? "1 / -1" : undefined }}>
+                    {f.kind !== "bool" && f.kind !== "groups" && <label className="label" htmlFor={id}>{f.label}{f.required && <span style={{ color: "var(--c-primary)" }}> *</span>}</label>}
+                    {f.kind === "groups" && <span className="label">{f.label}</span>}
+                    {f.kind === "textarea" ? (
+                      <textarea id={id} className="textarea" rows={3} value={String(form[f.key] ?? "")} onChange={(e) => set(f.key, e.target.value)} />
+                    ) : f.kind === "bool" ? (
+                      <label className="check" style={{ marginTop: 22, color: "var(--c-text)" }}>
+                        <input id={id} type="checkbox" checked={Boolean(form[f.key])} onChange={(e) => set(f.key, e.target.checked)} /> {f.label}
+                      </label>
+                    ) : f.kind === "program" ? (
+                      <select id={id} className="select" value={String(form[f.key] ?? "")} onChange={(e) => set(f.key, e.target.value)}>
+                        <option value="">{f.required ? "Select a program" : "All programs"}</option>
+                        {programs.map((p) => <option key={p.id} value={p.id}>{String(p.name)}</option>)}
+                      </select>
+                    ) : f.kind === "groups" ? (
+                      <div className="row-wrap" style={{ gap: 8 }}>
+                        {GROUPS.map(([v, l]) => {
+                          const cur = (form[f.key] as string[]) ?? [];
+                          const on = cur.includes(v);
+                          return (
+                            <button key={v} type="button" className={`chip${on ? " active" : ""}`} aria-pressed={on}
+                              onClick={() => set(f.key, on ? cur.filter((x) => x !== v) : [...cur, v])}>{l}</button>
+                          );
+                        })}
+                      </div>
+                    ) : f.kind === "list" ? (
+                      <input id={id} className="input" value={Array.isArray(form[f.key]) ? (form[f.key] as string[]).join(", ") : String(form[f.key] ?? "")}
+                        onChange={(e) => set(f.key, e.target.value)} />
+                    ) : (
+                      <input id={id} className="input" type={f.kind === "number" ? "number" : f.kind === "date" ? "date" : "text"} min={f.kind === "number" ? 0 : undefined}
+                        value={String(form[f.key] ?? "")} onChange={(e) => set(f.key, e.target.value)} />
+                    )}
+                  </div>
+                );
+              })}
             </div>
-            <div style={{ display: "flex", gap: "8px", marginTop: "16px" }}>
-              <button onClick={() => void save()} disabled={busy} style={{ padding: "9px 20px", background: "linear-gradient(135deg,#2563eb,#1d4ed8)", color: "#fff", border: "none", borderRadius: "9px", fontWeight: 600, fontSize: "13px", cursor: "pointer", opacity: busy ? 0.6 : 1 }}>
-                {busy ? "Saving..." : "Save"}
-              </button>
-              <button onClick={() => { setForm(null); setEditId(null); }} style={{ padding: "9px 20px", background: "#fff", border: "1px solid #e2e8f0", borderRadius: "9px", fontSize: "13px", cursor: "pointer" }}>Cancel</button>
+            <div className="row-wrap" style={{ marginTop: 18 }}>
+              <button type="submit" className="btn btn-primary" disabled={busy}><Save size={15} aria-hidden /> {busy ? "Saving..." : "Save"}</button>
+              <button type="button" className="btn" onClick={() => { setForm(null); setEditId(null); }}><X size={15} aria-hidden /> Cancel</button>
             </div>
-          </div>
+          </form>
         ) : (
-          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "12px" }}>
-            <button onClick={() => { setForm(emptyFor(tab)); setEditId(null); setMsg(null); }} style={{ padding: "9px 18px", background: "linear-gradient(135deg,#2563eb,#1d4ed8)", color: "#fff", border: "none", borderRadius: "9px", fontWeight: 600, fontSize: "13px", cursor: "pointer" }}>
-              + Add {tab.label.replace(/s$/, "")}
+          <div className="row-wrap" style={{ marginBottom: 12, gap: 10 }}>
+            <button type="button" className="btn btn-primary" onClick={() => { setForm(emptyFor(tab)); setEditId(null); setMsg(null); }}>
+              <Plus size={16} aria-hidden /> Add {single.toLowerCase()}
             </button>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${tab.label.toLowerCase()}...`} style={{ ...inputStyle, flex: 1, minWidth: 180, width: "auto" }} />
+            <div className="input-group" style={{ flex: "1 1 220px" }}>
+              <Search size={15} aria-hidden />
+              <input className="input" type="search" aria-label={`Search ${tab.label.toLowerCase()}`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${tab.label.toLowerCase()}...`} />
+            </div>
           </div>
         )}
 
-        <div style={{ background: "#fff", border: "1px solid #e5eaf5", borderRadius: "14px", overflow: "hidden" }}>
-          {loading && <div style={{ padding: "16px", fontSize: "13px", color: "#94a3b8" }}>Loading...</div>}
-          {!loading && shown.length === 0 && <div style={{ padding: "16px", fontSize: "13px", color: "#94a3b8" }}>Nothing here yet.</div>}
-          {!loading && shown.map((r) => (
-            <div key={r.id} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "12px 16px", borderBottom: "1px solid #f1f5f9", flexWrap: "wrap" }}>
-              <div style={{ flex: 1, minWidth: 200 }}>
-                <div style={{ fontSize: "13.5px", fontWeight: 600, color: "#0f172a" }}>{tab.title(r, progNames)}</div>
-                <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>{tab.sub(r, progNames)}</div>
-              </div>
-              <button onClick={() => startEdit(r)} style={{ padding: "6px 12px", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "8px", color: "#1d4ed8", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}>Edit</button>
-              <button onClick={() => void remove(r)} style={{ padding: "6px 12px", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "8px", color: "#b91c1c", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}>Delete</button>
-            </div>
-          ))}
-        </div>
+        <section className="card card-flush">
+          {loading ? <div className="card-body"><SkeletonRows rows={5} /></div>
+            : shown.length === 0 ? <Empty icon={ICONS[tab.key]} title={rows.length ? "No matches" : `No ${tab.label.toLowerCase()} yet`}>{rows.length ? "Try a different search." : `Press "Add ${single.toLowerCase()}" to create the first one.`}</Empty> : (
+            <ul className="list" style={{ padding: "0 20px" }}>
+              {shown.map((r) => (
+                <li key={r.id} style={{ flexWrap: "wrap" }}>
+                  <div className="grow" style={{ minWidth: 200 }}>
+                    <div className="small strong">{tab.title(r, progNames)}</div>
+                    <div className="xsmall muted" style={{ marginTop: 2 }}>{tab.sub(r, progNames)}</div>
+                  </div>
+                  <button type="button" className="btn btn-sm" onClick={() => startEdit(r)}><Pencil size={13} /> Edit</button>
+                  <button type="button" className="btn btn-sm btn-danger-outline btn-icon" onClick={() => void remove(r)} aria-label={`Delete ${tab.title(r, progNames)}`} title="Delete"><Trash2 size={14} /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </AdminLayout>
   );

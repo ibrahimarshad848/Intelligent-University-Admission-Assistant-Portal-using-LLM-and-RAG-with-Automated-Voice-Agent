@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import StudentNavbar from "../../components/StudentNavbar";
+import { Award, Target, BadgePercent, HandHeart, MessageSquareText, BadgeCheck, Info } from "lucide-react";
+import StudentLayout from "../../components/StudentLayout";
+import { PageHeader, Empty, LoadError, SkeletonRows, Alert } from "../../components/ui";
 import { useApi } from "@/lib/useApi";
 
 type ApiScholarship = { id: string; name: string; criteria: string; amount: number | null;
@@ -28,23 +30,12 @@ function toCard(x: ApiScholarship) {
 
 const filters = ["All", "Merit", "Need-Based", "Special", "Discount"];
 
-const tagColor: Record<string, { bg: string; text: string }> = {
-  "MERIT": { bg: "#fef3c7", text: "#92400e" },
-  "NEED-BASED": { bg: "#f0fdf4", text: "#15803d" },
-  "SPECIAL": { bg: "#eff6ff", text: "#1d4ed8" },
-  "DISCOUNT": { bg: "#f5f3ff", text: "#6d28d9" },
-  "RESEARCH": { bg: "#f5f3ff", text: "#6d28d9" },
-  "LEADERSHIP": { bg: "#fff7ed", text: "#c2410c" },
-  "INTERNATIONAL": { bg: "#f0f9ff", text: "#0369a1" },
-  "Urgent": { bg: "#fee2e2", text: "#b91c1c" },
-  "Closing Soon": { bg: "#fff7ed", text: "#c2410c" },
-  "Open": { bg: "#f0fdf4", text: "#15803d" },
-};
+const typeTone = { "Merit": "gold", "Need-Based": "success", "Special": "primary", "Discount": "neutral" } as const;
 
 export default function Scholarships() {
   const navigate = useNavigate();
   const [activeFilter, setActiveFilter] = useState("All");
-  const { data, loading, error } = useApi<ApiScholarship[]>("/scholarships", []);
+  const { data, loading, error, reload } = useApi<ApiScholarship[]>("/scholarships", []);
   const scholarships = data.map(toCard);
 
   const filtered = scholarships.filter(s =>
@@ -52,178 +43,104 @@ export default function Scholarships() {
   );
 
   return (
-    <div style={{ minHeight: "100vh", background: "#f0f4ff", fontFamily: "'Inter', sans-serif" }}>
-      <StudentNavbar />
-      <div style={{ maxWidth: 1100, margin: "0 auto", padding: "32px 20px" }}>
+    <StudentLayout title="Scholarships">
+      <div className="page">
+        <PageHeader eyebrow="University info" title="Scholarships and fee waivers"
+          subtitle="Scholarships, discounts and fee waivers offered by the university." />
 
-        <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "20px" }}>
-          <span onClick={() => navigate("/student/dashboard")} style={{ fontSize: "13px", color: "#2563eb", cursor: "pointer", fontWeight: 500 }}>Dashboard</span>
-          <span style={{ color: "#94a3b8" }}>/</span>
-          <span style={{ fontSize: "13px", color: "#64748b" }}>Scholarships</span>
-        </div>
-
-        <h1 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "clamp(22px,4vw,30px)", color: "#1e293b", margin: "0 0 4px" }}>
-          Scholarship <span style={{ color: "#2563eb" }}>Programme</span>
-        </h1>
-        <p style={{ color: "#64748b", fontSize: "14px", margin: "0 0 24px" }}>
-          Scholarships and fee waivers offered by Indus University.
-        </p>
-
-        {/* Stats */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px", marginBottom: "28px" }}>
+        <div className="grid-4" style={{ marginBottom: 24 }}>
           {[
-            { label: "Available Scholarships", value: String(scholarships.length), sub: "At Indus University", icon: "🏆", color: "#2563eb" },
-            { label: "Merit Scholarships", value: String(scholarships.filter((x) => x.type === "Merit").length), sub: "Based on marks", icon: "🎯", color: "#7c3aed" },
-            { label: "Discounts & Special", value: String(scholarships.filter((x) => x.type === "Discount" || x.type === "Special").length), sub: "Early bird, sibling, sports, Hafiz", icon: "💰", color: "#059669" },
-            { label: "Need-Based", value: String(scholarships.filter((x) => x.type === "Need-Based").length), sub: "For financial need", icon: "⏰", color: "#f59e0b" },
-          ].map(s => (
-            <div key={s.label} style={{
-              background: "#fff", borderRadius: "12px",
-              border: "1px solid #e5eaf5", padding: "16px",
-              boxShadow: "0 2px 8px rgba(37,99,235,0.05)",
-            }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
-                <span style={{ fontSize: "22px" }}>{s.icon}</span>
+            { label: "Available", value: scholarships.length, sub: "Scholarships in total", icon: Award, tone: "icon-tile-gold" },
+            { label: "Merit", value: scholarships.filter((x) => x.type === "Merit").length, sub: "Based on marks", icon: Target, tone: "" },
+            { label: "Discounts and special", value: scholarships.filter((x) => x.type === "Discount" || x.type === "Special").length, sub: "Early bird, sibling, sports, Hafiz", icon: BadgePercent, tone: "icon-tile-ink" },
+            { label: "Need-based", value: scholarships.filter((x) => x.type === "Need-Based").length, sub: "For financial need", icon: HandHeart, tone: "icon-tile-green" },
+          ].map(s => {
+            const Icon = s.icon;
+            return (
+              <div key={s.label} className="card row" style={{ alignItems: "flex-start" }}>
+                <span className={`icon-tile ${s.tone}`} aria-hidden><Icon size={18} /></span>
+                <div className="stat">
+                  <span className="stat-label">{s.label}</span>
+                  <span className="stat-value" style={{ fontSize: 24 }}>{s.value}</span>
+                  <span className="stat-note">{s.sub}</span>
+                </div>
               </div>
-              <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "22px", color: s.color }}>{s.value}</div>
-              <div style={{ fontSize: "12px", color: "#64748b" }}>{s.label}</div>
-              <div style={{ fontSize: "11px", color: "#94a3b8", marginTop: "2px" }}>{s.sub}</div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 300px", gap: "20px", alignItems: "start" }}>
-          {/* Left: scholarship list */}
+        <div className="split">
           <div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "16px", flexWrap: "wrap", gap: "10px" }}>
-              <h3 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "16px", color: "#1e293b", margin: 0 }}>
-                Available Scholarships
-              </h3>
-              <span style={{ fontSize: "12px", color: "#64748b" }}>{loading ? "Loading..." : error ? `⚠️ ${error}` : `${filtered.length} scholarships found`}</span>
+            <div className="row-between" style={{ marginBottom: 12 }}>
+              <div className="segmented segmented-fit" role="tablist" aria-label="Filter scholarships">
+                {filters.map(f => (
+                  <button key={f} type="button" role="tab" aria-selected={activeFilter === f} onClick={() => setActiveFilter(f)}>{f}</button>
+                ))}
+              </div>
+              {!loading && !error && <span className="small muted">{filtered.length} found</span>}
             </div>
 
-            {/* Filter tabs */}
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "20px" }}>
-              {filters.map(f => (
-                <button
-                  key={f}
-                  onClick={() => setActiveFilter(f)}
-                  style={{
-                    padding: "5px 14px", borderRadius: "20px",
-                    border: "1.5px solid",
-                    borderColor: activeFilter === f ? "#2563eb" : "#e2e8f0",
-                    background: activeFilter === f ? "#2563eb" : "#fff",
-                    color: activeFilter === f ? "#fff" : "#475569",
-                    fontSize: "12.5px", fontWeight: activeFilter === f ? 600 : 400,
-                    cursor: "pointer", fontFamily: "'Inter', sans-serif",
-                    transition: "all 0.15s",
-                  }}
-                >{f}</button>
-              ))}
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: "14px" }}>
-              {filtered.map(s => (
-                <div key={s.id} style={{
-                  background: "#fff", borderRadius: "14px",
-                  border: "1.5px solid #e5eaf5", padding: "18px",
-                  boxShadow: "0 2px 8px rgba(37,99,235,0.05)",
-                  transition: "all 0.2s",
-                }}
-                  onMouseEnter={(e) => { e.currentTarget.style.boxShadow = "0 6px 20px rgba(37,99,235,0.12)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.boxShadow = "0 2px 8px rgba(37,99,235,0.05)"; e.currentTarget.style.transform = "translateY(0)"; }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "10px" }}>
-                    <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                      {s.tags.map(tag => {
-                        const tc = tagColor[tag] || { bg: "#f8faff", text: "#475569" };
-                        return (
-                          <span key={tag} style={{
-                            background: tc.bg, color: tc.text,
-                            fontSize: "10px", fontWeight: 700, letterSpacing: "0.04em",
-                            padding: "2px 8px", borderRadius: "6px",
-                          }}>{tag}</span>
-                        );
-                      })}
-                    </div>
-                    <span style={{
-                      background: "#eff6ff", color: "#2563eb",
-                      fontSize: "11px", fontWeight: 700,
-                      padding: "2px 8px", borderRadius: "10px",
-                    }}>{s.match ? `Up to ${s.match}%` : "Open"}</span>
-                  </div>
-
-                  <h4 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "14px", color: "#1e293b", margin: "0 0 3px" }}>
-                    {s.name}
-                  </h4>
-                  <p style={{ fontSize: "12px", color: "#64748b", margin: "0 0 12px" }}>{s.org}</p>
-
-                  <div style={{ marginBottom: "10px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
-                      <span style={{ fontSize: "12px", color: "#64748b" }}>Coverage</span>
-                      <span style={{ fontSize: "12px", color: "#1e293b", fontWeight: 600 }}>{s.coverage}% {s.coverageLabel}</span>
-                    </div>
-                    <div style={{ height: "5px", background: "#f1f5f9", borderRadius: "3px" }}>
-                      <div style={{ width: `${s.coverage}%`, height: "100%", background: "linear-gradient(90deg,#2563eb,#7c3aed)", borderRadius: "3px" }} />
-                    </div>
-                  </div>
-
-                  <div style={{ display: "flex", gap: "16px", marginBottom: "12px" }}>
-                    <div>
-                      <div style={{ fontSize: "10px", color: "#94a3b8", fontWeight: 600, letterSpacing: "0.04em" }}>AMOUNT</div>
-                      <div style={{ fontSize: "13px", color: "#1e293b", fontWeight: 700 }}>{s.amount}</div>
+            {error ? <LoadError message={error} onRetry={reload} /> : loading && !data.length ? (
+              <div className="grid-2">{[0, 1].map((i) => <div key={i} className="card"><SkeletonRows rows={5} /></div>)}</div>
+            ) : filtered.length === 0 ? (
+              <div className="card"><Empty icon={Award} title="No scholarships here">
+                {scholarships.length ? "Try another filter." : "Scholarships have not been added yet."}
+              </Empty></div>
+            ) : (
+              <div className="grid-auto" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(280px, 100%), 1fr))" }}>
+                {filtered.map(s => (
+                  <article key={s.id} className="card card-accent-gold stack" style={{ gap: 12 }}>
+                    <div className="row-between" style={{ alignItems: "flex-start" }}>
+                      <span className={`badge badge-${typeTone[s.type as keyof typeof typeTone] ?? "neutral"}`}>{s.type}</span>
+                      <span className="seal" aria-hidden>{s.match ? `${s.match}%` : <Award size={18} />}</span>
                     </div>
                     <div>
-                      <div style={{ fontSize: "10px", color: "#94a3b8", fontWeight: 600, letterSpacing: "0.04em" }}>LEVEL</div>
-                      <div style={{ fontSize: "13px", color: "#1e293b", fontWeight: 600 }}>{s.level}</div>
+                      <h3 style={{ fontSize: 16 }}>{s.name}</h3>
+                      <p className="xsmall muted" style={{ marginTop: 2 }}>{s.org} · {s.level}</p>
                     </div>
-                  </div>
-
-                  <div style={{ fontSize: "11.5px", color: "#64748b", marginBottom: "12px" }}>
-                    <div>📌 Who can get it: {s.gpa}</div>
-                    {s.major && <div style={{ marginTop: 3 }}>ℹ️ {s.major}</div>}
-                  </div>
-
-                  <div style={{ display: "flex", gap: "8px" }}>
-                    <button onClick={() => navigate("/student/chat", { state: { question: `How do I apply for the ${s.name} and what are its conditions?` } })} style={{
-                      flex: 1, padding: "9px",
-                      background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
-                      color: "#fff", border: "none", borderRadius: "9px",
-                      fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "12.5px", cursor: "pointer",
-                    }}>Ask AI how to apply</button>
-                    <button onClick={() => navigate("/student/eligibility")} style={{
-                      flex: 1, padding: "9px",
-                      background: "#f8faff", border: "1px solid #e2e8f0",
-                      color: "#2563eb", borderRadius: "9px",
-                      fontFamily: "'Inter', sans-serif", fontWeight: 500, fontSize: "12.5px", cursor: "pointer",
-                    }}>Check My Eligibility</button>
-                  </div>
-                </div>
-              ))}
-            </div>
+                    <div>
+                      <div className="row-between small" style={{ marginBottom: 6 }}>
+                        <span className="muted">Coverage</span><span className="strong">{s.coverageLabel}</span>
+                      </div>
+                      <div className="progress"><span style={{ width: `${s.coverage}%`, background: "var(--c-gold)" }} /></div>
+                    </div>
+                    <dl className="dl small">
+                      <dt>Amount</dt><dd>{s.amount}</dd>
+                      <dt>Who can get it</dt><dd style={{ fontWeight: 500 }}>{s.gpa}</dd>
+                    </dl>
+                    {s.major && <p className="xsmall muted row" style={{ alignItems: "flex-start", gap: 6 }}><Info size={13} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden />{s.major}</p>}
+                    <div className="row" style={{ marginTop: "auto", flexWrap: "wrap" }}>
+                      <button type="button" className="btn btn-primary btn-sm grow" onClick={() => navigate("/student/chat", { state: { question: `How do I apply for the ${s.name} and what are its conditions?` } })}>
+                        <MessageSquareText size={14} aria-hidden /> Ask AI how to apply
+                      </button>
+                      <button type="button" className="btn btn-sm grow" onClick={() => navigate("/student/eligibility")}>
+                        <BadgeCheck size={14} aria-hidden /> My eligibility
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Right: how to apply */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-            <div style={{ background: "linear-gradient(135deg,#2563eb,#7c3aed)", borderRadius: "14px", padding: "18px", color: "#fff", boxShadow: "0 6px 20px rgba(37,99,235,0.25)" }}>
-              <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "15px", marginBottom: "10px" }}>How to apply</div>
-              <ol style={{ margin: 0, paddingLeft: "18px", fontSize: "13px", lineHeight: 1.7, color: "rgba(255,255,255,0.92)" }}>
+          <aside className="stack">
+            <div className="card card-accent">
+              <h3 style={{ fontSize: 16, marginBottom: 10 }}>How to apply</h3>
+              <ol className="steps">
                 <li>Get the scholarship form from the Information Desk at the campus.</li>
                 <li>Attach your result and other proof (income papers for need-based).</li>
                 <li>Submit it at least one month before the last fee date.</li>
                 <li>Most awards need a GPA of 3.5 to 3.75 to continue next semester.</li>
               </ol>
-              <button onClick={() => navigate("/student/chat", { state: { question: "Which scholarships can I get and how do I apply?" } })}
-                style={{ marginTop: "14px", width: "100%", background: "#fff", color: "#2563eb", border: "none", borderRadius: "10px", padding: "10px", fontWeight: 600, cursor: "pointer" }}>
-                ✨ Ask the AI assistant
+              <button type="button" className="btn btn-primary btn-block" style={{ marginTop: 14 }}
+                onClick={() => navigate("/student/chat", { state: { question: "Which scholarships can I get and how do I apply?" } })}>
+                <MessageSquareText size={16} aria-hidden /> Ask the AI assistant
               </button>
             </div>
-            <div style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "12px", padding: "12px 14px", fontSize: "12.5px", color: "#92400e" }}>
-              Amounts are the maximum allowed by the university policy. The final award is decided by the scholarship committee.
-            </div>
-          </div>
+            <Alert tone="warning">Amounts are the maximum allowed by university policy. The final award is decided by the scholarship committee.</Alert>
+          </aside>
         </div>
       </div>
-    </div>
+    </StudentLayout>
   );
 }

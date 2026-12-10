@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import StudentNavbar from "../../components/StudentNavbar";
+import { Search, Monitor, Zap, Cog, Briefcase, Palette, HeartPulse, GraduationCap, MessageSquareText, Info } from "lucide-react";
+import StudentLayout from "../../components/StudentLayout";
+import { PageHeader, Empty, LoadError, SkeletonRows } from "../../components/ui";
 import { useApi } from "@/lib/useApi";
 
 type ApiProgram = { id: string; name: string; code: string | null; department: string; degree_level: string;
@@ -12,13 +14,13 @@ const GROUP_LABEL: Record<string, string> = { pre_engineering: "Pre-Engineering"
 
 function iconFor(dept: string, name: string) {
   const t = `${dept} ${name}`.toLowerCase();
-  if (/comput|software|data|ai|artificial/.test(t)) return "💻";
-  if (/electr/.test(t)) return "⚡";
-  if (/mechan|civil|engineer/.test(t)) return "⚙️";
-  if (/business|bba|account|finance|commerce/.test(t)) return "💼";
-  if (/media|design|art/.test(t)) return "🎨";
-  if (/health|medic|pharm|bio/.test(t)) return "🏥";
-  return "🎓";
+  if (/comput|software|data|ai|artificial/.test(t)) return Monitor;
+  if (/electr/.test(t)) return Zap;
+  if (/mechan|civil|engineer/.test(t)) return Cog;
+  if (/business|bba|account|finance|commerce/.test(t)) return Briefcase;
+  if (/media|design|art/.test(t)) return Palette;
+  if (/health|medic|pharm|bio/.test(t)) return HeartPulse;
+  return GraduationCap;
 }
 
 function toCard(p: ApiProgram) {
@@ -36,18 +38,12 @@ function toCard(p: ApiProgram) {
 
 const levels = ["All Levels", "Undergraduate", "Graduate", "Doctoral"];
 
-const levelColor: Record<string, { bg: string; color: string }> = {
-  "Undergraduate": { bg: "#eff6ff", color: "#1d4ed8" },
-  "Graduate": { bg: "#f0fdf4", color: "#15803d" },
-  "Doctoral": { bg: "#fff7ed", color: "#c2410c" },
-};
-
 export default function ExplorePrograms() {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [dept, setDept] = useState("All");
   const [level, setLevel] = useState("All Levels");
-  const { data, loading, error } = useApi<ApiProgram[]>("/programs", []);
+  const { data, loading, error, reload } = useApi<ApiProgram[]>("/programs", []);
   const allPrograms = data.map(toCard);
   const depts = ["All", ...Array.from(new Set(allPrograms.map((p) => p.dept))).sort()];
 
@@ -59,163 +55,90 @@ export default function ExplorePrograms() {
   });
 
   return (
-    <div style={{ minHeight: "100vh", background: "#f0f4ff", fontFamily: "'Inter', sans-serif" }}>
-      <StudentNavbar />
-      <div style={{ maxWidth: 1100, margin: "0 auto", padding: "32px 20px" }}>
+    <StudentLayout title="Programs">
+      <div className="page">
+        <PageHeader eyebrow="University info" title="Explore degree programs"
+          subtitle="Internationally recognised UK degrees in partnership with the University of Bolton and Middlesex University London: earn a British qualification while studying in Pakistan." />
 
-        <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "20px" }}>
-          <span onClick={() => navigate("/student/dashboard")} style={{ fontSize: "13px", color: "#2563eb", cursor: "pointer", fontWeight: 500 }}>Dashboard</span>
-          <span style={{ color: "#94a3b8" }}>/</span>
-          <span style={{ fontSize: "13px", color: "#64748b" }}>Explore Programs</span>
+        <div className="card" style={{ marginBottom: 20 }}>
+          <div className="input-group" style={{ marginBottom: 14 }}>
+            <Search size={16} aria-hidden />
+            <input className="input" type="search" aria-label="Search programs" placeholder="Search programs or departments..."
+              value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
+          <div className="stack-sm">
+            <div className="row-wrap">
+              <span className="stat-label" style={{ minWidth: 86 }}>Department</span>
+              {depts.map(d => (
+                <button key={d} type="button" className={`chip${dept === d ? " active" : ""}`} aria-pressed={dept === d} onClick={() => setDept(d)}>{d}</button>
+              ))}
+            </div>
+            <div className="row-wrap">
+              <span className="stat-label" style={{ minWidth: 86 }}>Level</span>
+              {levels.map(l => (
+                <button key={l} type="button" className={`chip${level === l ? " active" : ""}`} aria-pressed={level === l} onClick={() => setLevel(l)}>{l}</button>
+              ))}
+            </div>
+          </div>
         </div>
 
-        <h1 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "clamp(20px,3.5vw,30px)", color: "#1e293b", margin: "0 0 4px" }}>
-          Explore Degree Programs
-        </h1>
-        <p style={{ color: "#64748b", fontSize: "13px", margin: "0 0 6px" }}>
-          {filtered.length} programs · {new Set(filtered.map(p => p.dept)).size} departments
-        </p>
-        <p style={{ color: "#64748b", fontSize: "13px", margin: "0 0 24px", lineHeight: 1.6 }}>
-          Indus University offers internationally recognised 🇬🇧 UK degrees in partnership with University of Bolton & Middlesex University London — earn a British qualification while studying in Pakistan.
-        </p>
-
-        {/* Search */}
-        <div style={{ position: "relative", marginBottom: "16px" }}>
-          <svg style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)" }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-          </svg>
-          <input
-            placeholder="Search programs, departments, keywords..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{
-              width: "100%", padding: "11px 14px 11px 40px",
-              border: "1.5px solid #e2e8f0", borderRadius: "10px",
-              fontFamily: "'Inter', sans-serif", fontSize: "14px", color: "#1e293b",
-              background: "#fff", outline: "none", boxSizing: "border-box",
-            }}
-          />
-        </div>
-
-        {/* Filters */}
-        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "8px", alignItems: "center" }}>
-          <span style={{ fontSize: "12px", color: "#64748b", fontWeight: 600, letterSpacing: "0.05em" }}>DEPT:</span>
-          {depts.map(d => (
-            <button
-              key={d}
-              onClick={() => setDept(d)}
-              style={{
-                padding: "5px 14px", borderRadius: "20px", border: "1.5px solid",
-                borderColor: dept === d ? "#2563eb" : "#e2e8f0",
-                background: dept === d ? "#2563eb" : "#fff",
-                color: dept === d ? "#fff" : "#475569",
-                fontSize: "12.5px", fontWeight: dept === d ? 600 : 400,
-                cursor: "pointer", fontFamily: "'Inter', sans-serif",
-                transition: "all 0.15s",
-              }}
-            >{d}</button>
-          ))}
-        </div>
-        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "20px", alignItems: "center" }}>
-          <span style={{ fontSize: "12px", color: "#64748b", fontWeight: 600, letterSpacing: "0.05em" }}>LEVEL:</span>
-          {levels.map(l => (
-            <button
-              key={l}
-              onClick={() => setLevel(l)}
-              style={{
-                padding: "5px 14px", borderRadius: "20px", border: "1.5px solid",
-                borderColor: level === l ? "#2563eb" : "#e2e8f0",
-                background: level === l ? "#2563eb" : "#fff",
-                color: level === l ? "#fff" : "#475569",
-                fontSize: "12.5px", fontWeight: level === l ? 600 : 400,
-                cursor: "pointer", fontFamily: "'Inter', sans-serif",
-                transition: "all 0.15s",
-              }}
-            >{l}</button>
-          ))}
-        </div>
-
-        <p style={{ fontSize: "13px", color: "#64748b", margin: "0 0 16px" }}>
-          {loading ? "Loading programs..." : error ? `⚠️ ${error}` : filtered.length === 0 ? "No programs found. The admin has not added programs yet." : `Showing ${filtered.length} programs`}
-        </p>
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "16px" }}>
-          {filtered.map((prog) => {
-            const lc = levelColor[prog.level] || { bg: "#f8faff", color: "#2563eb" };
-            return (
-              <div key={prog.name} style={{
-                background: "#fff", borderRadius: "14px",
-                border: "1.5px solid #e5eaf5",
-                padding: "20px",
-                boxShadow: "0 2px 8px rgba(37,99,235,0.05)",
-                transition: "all 0.2s",
-              }}
-                onMouseEnter={(e) => { e.currentTarget.style.boxShadow = "0 6px 20px rgba(37,99,235,0.12)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.boxShadow = "0 2px 8px rgba(37,99,235,0.05)"; e.currentTarget.style.transform = "translateY(0)"; }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "12px" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <span style={{ fontSize: "24px" }}>{prog.icon}</span>
-                    <div>
-                      <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "15px", color: "#1e293b" }}>{prog.name}</div>
-                      <div style={{ fontSize: "12px", color: "#64748b" }}>{prog.degree} · {prog.dept}</div>
+        {error ? <LoadError message={error} onRetry={reload} /> : loading ? (
+          <div className="grid-auto">{[0, 1, 2].map((i) => <div key={i} className="card"><SkeletonRows rows={5} /></div>)}</div>
+        ) : filtered.length === 0 ? (
+          <div className="card"><Empty icon={GraduationCap} title="No programs found">
+            {allPrograms.length ? "Try a different search or filter." : "The admissions office has not added programs yet."}
+          </Empty></div>
+        ) : (
+          <>
+            <p className="small muted" style={{ marginBottom: 12 }}>
+              Showing <strong>{filtered.length}</strong> programs in {new Set(filtered.map(p => p.dept)).size} departments
+            </p>
+            <div className="grid-auto" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(330px, 100%), 1fr))" }}>
+              {filtered.map((prog) => {
+                const Icon = prog.icon;
+                return (
+                  <article key={prog.id} className="card stack" style={{ gap: 14 }}>
+                    <div className="row" style={{ alignItems: "flex-start" }}>
+                      <span className="icon-tile" aria-hidden><Icon size={20} /></span>
+                      <div className="grow">
+                        <h3 style={{ fontSize: 16 }}>{prog.name}</h3>
+                        <div className="xsmall muted" style={{ marginTop: 2 }}>{[prog.degree, prog.dept].filter(Boolean).join(" · ")}</div>
+                      </div>
+                      <span className="badge badge-neutral">{prog.level}</span>
                     </div>
-                  </div>
-                  <span style={{
-                    background: lc.bg, color: lc.color,
-                    fontSize: "11px", fontWeight: 600, padding: "3px 10px",
-                    borderRadius: "20px", border: `1px solid ${lc.bg}`,
-                    whiteSpace: "nowrap",
-                  }}>{prog.level}</span>
-                </div>
 
-                <div style={{ display: "flex", gap: "20px", marginBottom: "10px" }}>
-                  {[["Duration", prog.duration], ["Credits", prog.credits], ["Degree", prog.degree]].map(([k, v]) => (
-                    <div key={k}>
-                      <div style={{ fontSize: "11px", color: "#94a3b8", fontWeight: 600, letterSpacing: "0.04em" }}>{k}</div>
-                      <div style={{ fontSize: "13px", color: "#334155", fontWeight: 500 }}>{v}</div>
+                    <dl className="keep-cols" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 0, margin: 0, borderTop: "1px solid var(--c-border)", borderBottom: "1px solid var(--c-border)" }}>
+                      {[["Duration", prog.duration || "-"], ["Minimum", prog.credits], ["Code", prog.degree || "-"]].map(([k, v], i) => (
+                        <div key={k} style={{ padding: "10px 0", paddingLeft: i ? 12 : 0, borderLeft: i ? "1px dashed var(--c-border)" : "none" }}>
+                          <dt className="stat-label" style={{ fontSize: 10 }}>{k}</dt>
+                          <dd className="small strong" style={{ margin: "2px 0 0" }}>{v}</dd>
+                        </div>
+                      ))}
+                    </dl>
+
+                    <p className="small muted row" style={{ alignItems: "flex-start", gap: 8 }}>
+                      <Info size={15} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden /> <span>{prog.prereq}</span>
+                    </p>
+
+                    {prog.tags.length > 0 && (
+                      <div className="row-wrap" style={{ gap: 6 }}>
+                        {prog.tags.map(tag => <span key={tag} className="badge badge-neutral" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 600 }}>{tag}</span>)}
+                      </div>
+                    )}
+
+                    <div className="row" style={{ marginTop: "auto" }}>
+                      <button type="button" className="btn btn-primary grow" onClick={() => navigate(`/student/eligibility?program=${prog.id}`)}>Check and apply</button>
+                      <button type="button" className="btn" onClick={() => navigate("/student/chat", { state: { question: `Tell me about ${prog.name}` } })}>
+                        <MessageSquareText size={15} aria-hidden /> Ask AI
+                      </button>
                     </div>
-                  ))}
-                </div>
-
-                <p style={{ fontSize: "12px", color: "#64748b", margin: "0 0 10px", lineHeight: 1.5 }}>
-                  ℹ️ {prog.prereq}
-                </p>
-
-                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "14px" }}>
-                  {prog.tags.map(tag => (
-                    <span key={tag} style={{
-                      background: "#f8faff", border: "1px solid #e2e8f0",
-                      borderRadius: "6px", padding: "2px 8px",
-                      fontSize: "11px", color: "#475569", fontWeight: 500,
-                    }}>{tag}</span>
-                  ))}
-                </div>
-
-                <div style={{ display: "flex", gap: "10px" }}>
-                  <button onClick={() => navigate(`/student/eligibility?program=${prog.id}`)} style={{
-                    flex: 1, padding: "9px", background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
-                    color: "#fff", border: "none", borderRadius: "9px",
-                    fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px",
-                    cursor: "pointer", transition: "all 0.2s",
-                  }}>Check & Apply</button>
-                  <button
-                    onClick={() => navigate("/student/chat")}
-                    style={{
-                      padding: "9px 14px", background: "#f8faff",
-                      border: "1px solid #e2e8f0", borderRadius: "9px",
-                      fontSize: "12px", color: "#2563eb", cursor: "pointer",
-                      fontFamily: "'Inter', sans-serif", fontWeight: 500,
-                      display: "flex", alignItems: "center", gap: "4px",
-                      transition: "all 0.2s",
-                    }}
-                  >✨ Ask AI</button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                  </article>
+                );
+              })}
+            </div>
+          </>
+        )}
       </div>
-    </div>
+    </StudentLayout>
   );
 }

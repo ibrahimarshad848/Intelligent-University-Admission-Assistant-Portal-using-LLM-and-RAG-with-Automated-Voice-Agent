@@ -1,144 +1,22 @@
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,400&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@300;400;500;600&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap');
 @import 'tailwindcss';
+@import './styles/theme.css';
+@import './styles/layout.css';
 
-* {
-  box-sizing: border-box;
-}
-
-body {
-  font-family: 'Poppins', 'Inter', sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-@keyframes float-particle {
-  0%, 100% { transform: translateY(0px) translateX(0px); opacity: 0.4; }
-  33% { transform: translateY(-30px) translateX(15px); opacity: 0.8; }
-  66% { transform: translateY(-15px) translateX(-10px); opacity: 0.6; }
-}
-
-@keyframes pulse-glow {
-  0%, 100% { opacity: 0.3; transform: scale(1); }
-  50% { opacity: 0.7; transform: scale(1.08); }
-}
-
-@keyframes wave-flow {
-  0% { transform: translateX(-100%) rotate(0deg); }
-  100% { transform: translateX(100%) rotate(5deg); }
-}
-
-@keyframes neural-pulse {
-  0%, 100% { stroke-dashoffset: 0; opacity: 0.2; }
-  50% { stroke-dashoffset: -80; opacity: 0.6; }
-}
-
-@keyframes drift {
-  0%, 100% { transform: translate(0, 0) rotate(0deg); }
-  25% { transform: translate(20px, -15px) rotate(1deg); }
-  50% { transform: translate(-10px, -25px) rotate(-1deg); }
-  75% { transform: translate(-20px, -10px) rotate(0.5deg); }
-}
-
-@keyframes shimmer-line {
-  0% { stroke-dashoffset: 400; opacity: 0; }
-  20% { opacity: 0.5; }
-  80% { opacity: 0.3; }
-  100% { stroke-dashoffset: -400; opacity: 0; }
-}
-
-@keyframes spin-slow {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-@keyframes fade-up {
-  from { opacity: 0; transform: translateY(24px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.fade-up {
-  animation: fade-up 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.fade-up-delay-1 { animation-delay: 0.1s; }
-.fade-up-delay-2 { animation-delay: 0.2s; }
-.fade-up-delay-3 { animation-delay: 0.3s; }
-
-input:-webkit-autofill,
-input:-webkit-autofill:hover,
-input:-webkit-autofill:focus {
-  -webkit-box-shadow: 0 0 0 1000px rgba(255,255,255,0.08) inset !important;
-  -webkit-text-fill-color: #1e3a5f !important;
-  transition: background-color 5000s ease-in-out 0s;
-}
-
-::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(59,130,246,0.3); border-radius: 3px; }
-
-
-/* ───────────── Responsive layer (phones and tablets) ─────────────
-   Most pages use inline styles, which cannot hold media queries, so these rules
-   adapt them by their inline grid / width values. */
 /* "clip" (not "hidden"): hidden turns <body> into its own scroll box, which breaks
-   position: sticky (admin sidebar) and can block scrolling on zoomed pages. */
+   position: sticky (sidebars) and can block scrolling on zoomed pages. */
 html, body { max-width: 100%; overflow-x: clip; }
 img, video, canvas, svg { max-width: 100%; }
 
+/* Safety net for any remaining inline multi-column grids on small screens. */
 @media (max-width: 900px) {
-  /* Fixed multi-column grids (e.g. "1fr 320px", "repeat(4, 1fr)") become one column. */
   [style*="grid-template-columns"]:not([style*="auto-fit"]):not([style*="auto-fill"]):not(.keep-cols) {
     grid-template-columns: 1fr !important;
   }
-  /* Wide tables scroll sideways inside their card instead of breaking the page. */
-  table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; white-space: nowrap; }
   .hide-tablet { display: none !important; }
 }
-
 @media (max-width: 640px) {
   .hide-mobile { display: none !important; }
-  h1 { word-break: break-word; }
-  /* Generous inline paddings shrink on small screens. */
-  [style*="padding: 28px 32px"], [style*="padding: 32px"], [style*="padding: 28px"] { padding: 18px !important; }
-  [style*="padding: 24px 20px"], [style*="padding: 24px 28px"], [style*="padding: 24px"] { padding: 14px !important; }
 }
-
-/* Admin sidebar becomes a slide-in menu on small screens. */
-.admin-topbar { display: none; }
-@media (max-width: 900px) {
-  .admin-shell { flex-direction: column; }
-  .admin-topbar {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    position: sticky; top: 0; z-index: 60; height: 56px; padding: 0 14px;
-    background: #0f172a; color: #fff;
-  }
-  .admin-sidebar {
-    position: fixed !important; left: 0; top: 0; bottom: 0; z-index: 80;
-    transform: translateX(-100%); transition: transform 0.25s ease, visibility 0.25s; height: 100dvh !important;
-    box-shadow: none; overflow-y: auto; visibility: hidden;
-  }
-  .admin-sidebar.open { transform: translateX(0); box-shadow: 0 0 40px rgba(0,0,0,0.4); visibility: visible; }
-  .admin-backdrop { position: fixed; inset: 0; z-index: 70; background: rgba(15,23,42,0.45); }
-  .admin-main { width: 100%; min-width: 0; }
-}
-
-/* AI chat: conversation list becomes a slide-in panel on small screens. */
-.chat-menu-btn { display: none; }
-@media (max-width: 900px) {
-  .chat-menu-btn { display: inline-block; }
-  .chat-sidebar {
-    position: fixed !important; left: 0; top: 0; bottom: 0; z-index: 80;
-    transform: translateX(-100%); transition: transform 0.25s ease, visibility 0.25s; visibility: hidden;
-  }
-  .chat-sidebar.open { transform: translateX(0); visibility: visible; box-shadow: 0 0 40px rgba(0,0,0,0.25); }
-  .chat-backdrop { position: fixed; inset: 0; z-index: 70; background: rgba(15,23,42,0.35); }
-}
-
-/* Login page on phones: no top bar (logo / About / Contact), the card starts near the top. */
-@media (max-width: 768px) {
-  .site-navbar { display: none !important; }
-  .login-main { padding-top: 24px !important; }
+@media (min-width: 641px) {
+  .only-mobile { display: none !important; }
 }

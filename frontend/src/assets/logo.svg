@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Indus University Admission Assistant">
-  <rect width="64" height="64" rx="14" fill="#ffffff"/>
-  <path d="M32 14 6 26l26 12 20-9.2V42h4V26L32 14z" fill="#1e3a5f"/>
-  <path d="M16 33v9c0 4 7.2 8 16 8s16-4 16-8v-9l-16 7.4L16 33z" fill="#2f6f4f"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Indus University">
+  <!-- PLACEHOLDER crest. Replace this file with the real university logo (same name: logo.svg, or change src/brand.ts). -->
+  <path d="M32 3 8 11v19c0 15.5 10.2 26.4 24 31 13.8-4.6 24-15.5 24-31V11L32 3z" fill="#B3202A"/>
+  <path d="M32 7.2 12 13.9V30c0 13.1 8.4 22.6 20 26.8C43.6 52.6 52 43.1 52 30V13.9L32 7.2z" fill="none" stroke="#B88A44" stroke-width="1.6"/>
+  <path d="M32 17 16 24.5l16 7.5 12-5.6V36h2.6V25.2L32 17z" fill="#fff"/>
+  <path d="M22 31.2v6.6c0 2.9 4.5 5.2 10 5.2s10-2.3 10-5.2v-6.6L32 36l-10-4.8z" fill="#fff"/>
 </svg>

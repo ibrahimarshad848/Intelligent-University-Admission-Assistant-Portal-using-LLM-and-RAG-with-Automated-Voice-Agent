@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { PhoneCall, CircleCheck, CircleX, Timer, Search, Info } from "lucide-react";
 import AdminLayout from "../../components/AdminLayout";
+import { PageHeader, Empty, LoadError, SkeletonRows, initials } from "../../components/ui";
 import { useApi } from "@/lib/useApi";
 import { useVoiceCall } from "@/lib/useVoiceCall";
 import CallPopup from "../../components/CallPopup";
@@ -14,7 +16,7 @@ export default function AutomatedCalls() {
   const [purpose, setPurpose] = useState("application_status");
   const [callee, setCallee] = useState<Student | null>(null);
   const call = useVoiceCall("/admin/calls/web-call");
-  const { data: students } = useApi<Student[]>("/admin/students", []);
+  const { data: students, loading: loadingStudents, error: studentsError, reload: reloadStudents } = useApi<Student[]>("/admin/students", []);
   const { data: logs, reload } = useApi<CallLog[]>("/admin/call-logs", []);
   const done = logs.filter((c) => c.status === "completed");
   const avg = done.length ? Math.round(done.reduce((n, c) => n + (c.duration_seconds ?? 0), 0) / done.length) : 0;
@@ -26,84 +28,72 @@ export default function AutomatedCalls() {
 
   return (
     <AdminLayout>
-      <div style={{ padding: "28px 32px" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" }}>
-          <h1 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "22px", color: "#0f172a", margin: 0 }}>
-            Automated Calls
-          </h1>
-          <button onClick={() => setTab("campaigns")} style={{
-            padding: "10px 20px", background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
-            color: "#fff", border: "none", borderRadius: "10px",
-            fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "13px", cursor: "pointer",
-            display: "flex", alignItems: "center", gap: "8px",
-          }}>📞 New Call</button>
-        </div>
-        <p style={{ fontSize: "13px", color: "#64748b", margin: "0 0 24px" }}>
-          Start AI voice calls with students and review the results.
-        </p>
+      <div className="page">
+        <PageHeader eyebrow="Admissions" title="Automated calls" subtitle="Start AI voice calls with students and review the results." />
 
-        {/* Stats */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px", marginBottom: "24px" }}>
+        <div className="grid-4" style={{ marginBottom: 20 }}>
           {[
-            { label: "Total Calls", value: String(logs.length), icon: "📞", color: "#2563eb" },
-            { label: "Completed", value: String(done.length), icon: "✅", color: "#059669" },
-            { label: "Failed", value: String(logs.filter((c) => c.status === "failed").length), icon: "❌", color: "#ef4444" },
-            { label: "Avg Duration", value: `${Math.floor(avg / 60)}m ${avg % 60}s`, icon: "⏱️", color: "#7c3aed" },
-          ].map(s => (
-            <div key={s.label} style={{
-              background: "#fff", borderRadius: "12px",
-              border: "1px solid #e5eaf5", padding: "16px 20px",
-            }}>
-              <div style={{ fontSize: "22px", marginBottom: "6px" }}>{s.icon}</div>
-              <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "24px", color: s.color }}>{s.value}</div>
-              <div style={{ fontSize: "12px", color: "#64748b" }}>{s.label}</div>
-            </div>
-          ))}
+            { label: "Total calls", value: String(logs.length), icon: PhoneCall, tone: "" },
+            { label: "Completed", value: String(done.length), icon: CircleCheck, tone: "icon-tile-green" },
+            { label: "Failed", value: String(logs.filter((c) => c.status === "failed").length), icon: CircleX, tone: "icon-tile-ink" },
+            { label: "Avg duration", value: `${Math.floor(avg / 60)}m ${avg % 60}s`, icon: Timer, tone: "icon-tile-gold" },
+          ].map(s => {
+            const Icon = s.icon;
+            return (
+              <div key={s.label} className="card row" style={{ alignItems: "flex-start" }}>
+                <span className={`icon-tile ${s.tone}`} aria-hidden><Icon size={18} /></span>
+                <div className="stat"><span className="stat-label">{s.label}</span><span className="stat-value">{s.value}</span></div>
+              </div>
+            );
+          })}
         </div>
 
-        {/* Tabs */}
-        <div style={{ display: "flex", gap: "4px", marginBottom: "16px", background: "#f1f5f9", borderRadius: "10px", padding: "3px", width: "fit-content" }}>
-          {[["campaigns", "📋 Start a Call"], ["logs", "📞 Call Logs"]].map(([key, label]) => (
-            <button key={key} onClick={() => setTab(key as "campaigns" | "logs")} style={{
-              padding: "7px 18px", borderRadius: "8px", border: "none",
-              background: tab === key ? "#fff" : "none",
-              color: tab === key ? "#2563eb" : "#64748b",
-              fontSize: "13px", fontWeight: tab === key ? 600 : 400,
-              cursor: "pointer", fontFamily: "'Inter', sans-serif",
-              boxShadow: tab === key ? "0 1px 4px rgba(0,0,0,0.08)" : "none",
-              transition: "all 0.15s",
-            }}>{label}</button>
-          ))}
+        <div className="segmented segmented-fit" role="tablist" aria-label="Calls view" style={{ marginBottom: 16, width: "fit-content", maxWidth: "100%" }}>
+          <button type="button" role="tab" aria-selected={tab === "campaigns"} onClick={() => setTab("campaigns")}><PhoneCall size={15} aria-hidden /> Start a call</button>
+          <button type="button" role="tab" aria-selected={tab === "logs"} onClick={() => setTab("logs")}>Call logs</button>
         </div>
 
         {tab === "campaigns" && (
-          <div style={{ background: "#fff", borderRadius: "14px", border: "1px solid #e5eaf5", padding: "20px", boxShadow: "0 2px 8px rgba(0,0,0,0.04)" }}>
-            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "14px" }}>
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search student by name, email or phone"
-                style={{ flex: 1, minWidth: 220, padding: "9px 12px", border: "1.5px solid #e2e8f0", borderRadius: "9px", fontSize: "13px" }} />
-              <select value={purpose} onChange={(e) => setPurpose(e.target.value)}
-                style={{ padding: "9px 12px", border: "1.5px solid #e2e8f0", borderRadius: "9px", fontSize: "13px" }}>
-                <option value="application_status">Application status update</option>
-                <option value="deadline_reminder">Deadline reminder</option>
-                <option value="general_help">General help</option>
-              </select>
-            </div>
-            {shown.length === 0 && <div style={{ fontSize: "13px", color: "#94a3b8" }}>No students found.</div>}
-            {shown.slice(0, 50).map((st) => (
-              <div key={st.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap", padding: "10px 0", borderBottom: "1px solid #f1f5f9" }}>
-                <div>
-                  <div style={{ fontSize: "13.5px", fontWeight: 600, color: "#1e293b" }}>{st.full_name ?? st.email}</div>
-                  <div style={{ fontSize: "12px", color: "#64748b" }}>{st.email} · {st.phone ?? "no phone"}</div>
-                </div>
-                <button disabled={!!active} onClick={() => void startCall(st)} style={{
-                  padding: "7px 14px", background: active ? "#e2e8f0" : "linear-gradient(135deg,#2563eb,#1d4ed8)", color: active ? "#94a3b8" : "#fff",
-                  border: "none", borderRadius: "8px", fontSize: "12.5px", fontWeight: 600, cursor: active ? "not-allowed" : "pointer" }}>📞 Call (demo)</button>
+          <section className="card card-flush">
+            <div className="card-head">
+              <div className="input-group" style={{ flex: "1 1 240px" }}>
+                <Search size={15} aria-hidden />
+                <input className="input" type="search" aria-label="Search students" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search student by name, email or phone" />
               </div>
-            ))}
-            <p style={{ fontSize: "11.5px", color: "#94a3b8", margin: "12px 0 0" }}>
+              <div className="field" style={{ flex: "0 1 260px" }}>
+                <label className="sr-only" htmlFor="call-purpose">Call purpose</label>
+                <select id="call-purpose" className="select" value={purpose} onChange={(e) => setPurpose(e.target.value)}>
+                  <option value="application_status">Application status update</option>
+                  <option value="deadline_reminder">Deadline reminder</option>
+                  <option value="general_help">General help</option>
+                </select>
+              </div>
+            </div>
+            <div className="card-body" style={{ paddingTop: 4, paddingBottom: 4 }}>
+              {studentsError ? <div style={{ padding: "12px 0" }}><LoadError message={studentsError} onRetry={reloadStudents} /></div>
+                : loadingStudents && !students.length ? <div style={{ padding: "12px 0" }}><SkeletonRows rows={4} /></div>
+                : shown.length === 0 ? <Empty title="No students found">{students.length ? "Try a different search." : "Students appear here after they sign up."}</Empty> : (
+                <ul className="list">
+                  {shown.slice(0, 50).map((st) => (
+                    <li key={st.id} style={{ flexWrap: "wrap" }}>
+                      <span className="avatar avatar-sm" aria-hidden>{initials(st.full_name ?? st.email, "ST")}</span>
+                      <div className="grow" style={{ minWidth: 180 }}>
+                        <div className="small strong">{st.full_name ?? st.email}</div>
+                        <div className="xsmall muted" style={{ overflowWrap: "anywhere" }}>{st.email} · {st.phone ?? "no phone"}</div>
+                      </div>
+                      <button type="button" className="btn btn-primary btn-sm" disabled={!!active} onClick={() => void startCall(st)}>
+                        <PhoneCall size={14} aria-hidden /> Call (demo)
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="card-foot xsmall muted row" style={{ gap: 8 }}>
+              <Info size={14} aria-hidden style={{ flexShrink: 0 }} />
               Demo mode: the AI agent talks through this browser (web call) using Retell free credit. Real phone calls come after project approval.
-            </p>
-          </div>
+            </div>
+          </section>
         )}
 
         {tab === "logs" && <CallRecords />}

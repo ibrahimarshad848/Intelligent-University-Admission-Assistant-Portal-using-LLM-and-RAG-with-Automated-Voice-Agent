@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import AnimatedBackground from "../components/AnimatedBackground";
+import AuthLayout from "../components/AuthLayout";
+import { Alert } from "../components/ui";
 import { api, clearSession, saveSession, type Role } from "@/lib/api";
 
 type Me = { profile: { role: Role; full_name: string | null; email: string } };
@@ -51,27 +52,25 @@ export default function AdminMagicLink() {
   }, [navigate]);
 
   return (
-    <div style={{ width: "100%", minHeight: "100dvh", position: "relative", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-      <AnimatedBackground />
-      <div style={{
-        position: "relative", zIndex: 10, width: "min(420px, 90vw)", padding: "28px",
-        background: "rgba(15,23,42,0.72)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: "18px",
-        textAlign: "center", color: "#e2eeff", fontFamily: "'Inter', sans-serif",
-      }}>
+    <AuthLayout>
+      <div className="auth-card fade-up" style={{ textAlign: "center" }}>
+        <span className="eyebrow">Admin sign-in</span>
         {error ? (
-          <>
-            <p style={{ fontSize: "15px", fontWeight: 600, marginBottom: "10px", color: "rgba(252,165,165,0.95)" }}>Could not sign you in</p>
-            <p style={{ fontSize: "13px", color: "rgba(226,238,255,0.75)", marginBottom: "18px" }}>{error}</p>
-            <button type="button" onClick={() => navigate("/", { replace: true })}
-              style={{ padding: "10px 18px", borderRadius: "10px", border: "none", cursor: "pointer",
-                background: "linear-gradient(135deg,#2563eb,#1d4ed8)", color: "#fff", fontWeight: 600 }}>
+          <div className="stack" style={{ marginTop: 10 }}>
+            <h2>Could not sign you in</h2>
+            <Alert tone="error">{error}</Alert>
+            <button type="button" className="btn btn-primary btn-block" onClick={() => navigate("/", { replace: true })}>
               Back to login
             </button>
-          </>
+          </div>
         ) : (
-          <p style={{ fontSize: "14px" }}>Signing you in...</p>
+          <div className="stack" style={{ marginTop: 10, alignItems: "center" }}>
+            <h2>Signing you in...</h2>
+            <span className="spinner spinner-lg" role="status" aria-label="Signing in" />
+            <p className="sub">Checking your sign-in link. This takes a second.</p>
+          </div>
         )}
       </div>
-    </div>
+    </AuthLayout>
   );
 }
