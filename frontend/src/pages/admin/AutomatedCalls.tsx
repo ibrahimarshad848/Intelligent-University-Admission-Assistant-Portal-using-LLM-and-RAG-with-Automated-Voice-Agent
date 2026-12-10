@@ -21,7 +21,7 @@ export default function AutomatedCalls() {
   const shown = students.filter((x) => !search || `${x.full_name} ${x.email} ${x.phone}`.toLowerCase().includes(search.toLowerCase()));
 
   const active = call.status === "mic" || call.status === "connecting" || call.status === "live";
-  const startCall = (st: Student) => { setCallee(st); void call.start({ student_id: st.id, purpose }); };
+  const startCall = (st: Student) => { call.reset(); setCallee(st); };
   const closeCall = () => { call.hangUp(); call.reset(); setCallee(null); setTimeout(() => void reload(), 3000); };
 
   return (
@@ -108,7 +108,8 @@ export default function AutomatedCalls() {
 
         {tab === "logs" && <CallRecords />}
         {callee && (
-          <CallPopup call={call} onClose={closeCall} onRetry={() => void call.start({ student_id: callee.id, purpose })}
+          <CallPopup call={call} onClose={closeCall} onRetry={call.reset}
+            onChoose={(language) => void call.start({ student_id: callee.id, purpose, language })}
             subtitle={`Demo call about ${callee.full_name ?? callee.email} (${purpose.replace("_", " ")})`} />
         )}
       </div>

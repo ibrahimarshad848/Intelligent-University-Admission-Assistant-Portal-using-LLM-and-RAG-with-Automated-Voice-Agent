@@ -8,6 +8,7 @@ export type WebCallStart = {
   access_token: string;
   transport?: "gateway" | "livekit" | null;
   ice_servers?: RTCIceServer[];
+  language?: "ur" | "en";
   agent?: { name: string; role: string; student_name?: string };
 };
 
@@ -47,7 +48,7 @@ export function useVoiceCall(endpoint: string) {
   const stopTimer = () => { if (timer.current) { window.clearInterval(timer.current); timer.current = null; } };
 
   const start = useCallback(async (body?: unknown) => {
-    setError(null); setLines([]); setSeconds(0); setMuted(false); setAgentTalking(false);
+    setError(null); setLines([]); setSeconds(0); setMuted(false); setAgentTalking(false); setInfo(null);
     set("mic");
     try {
       // Ask for the microphone first, so a blocked mic does not use up a call.
@@ -111,7 +112,7 @@ export function useVoiceCall(endpoint: string) {
     setMuted((m) => { if (m) c.unmute(); else c.mute(); return !m; });
   }, []);
 
-  const reset = useCallback(() => { set("idle"); setError(null); setLines([]); setSeconds(0); }, []);
+  const reset = useCallback(() => { set("idle"); setError(null); setLines([]); setSeconds(0); setInfo(null); }, []);
 
   // Leaving the page ends the call, so the microphone never stays open.
   useEffect(() => () => { client.current?.stopCall(); stopTimer(); }, []);

@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     retell_api_key: str = ""
     retell_agent_id: str = ""
     retell_agent_name: str = "Ayesha"  # name shown to students in the call popup
+    # Optional: force a voice per language (voice ids from Retell dashboard > Voices). Empty = auto-pick
+    # a female voice with a Pakistani / South Asian accent.
+    retell_voice_id_ur: str = ""
+    retell_voice_id_en: str = ""
 
     # Email (free): Gmail SMTP with an App Password (500 emails/day) or any other SMTP.
     # Empty = fall back to Supabase's built-in mailer (only 2 emails per hour).

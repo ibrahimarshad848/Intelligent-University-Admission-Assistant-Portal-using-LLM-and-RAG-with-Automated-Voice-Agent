@@ -22,10 +22,20 @@ class CallPurpose(str, Enum):
     general_help = "general_help"
 
 
+class CallLanguage(str, Enum):
+    urdu = "ur"
+    english = "en"
+
+
 class WebCallRequest(BaseModel):
     student_id: UUID
     application_id: UUID | None = None
     purpose: CallPurpose = CallPurpose.application_status
+    language: CallLanguage = CallLanguage.english
+
+
+class StudentCallRequest(BaseModel):
+    language: CallLanguage = CallLanguage.english
 
 
 @router.post("/admin/calls/web-call", status_code=201)
@@ -34,15 +44,17 @@ def start_web_call(body: WebCallRequest, admin: CurrentUser = Depends(require_ad
     limit(db, f"webcall:{admin.id}", 15, 3600, "Too many calls this hour (protects the free call credit).")
     return calls.start_web_call(db, str(body.student_id),
                                 str(body.application_id) if body.application_id else None,
-                                body.purpose.value, admin.id)
+                                body.purpose.value, admin.id, language=body.language.value)
 
 
 @router.post("/student/voice-call", status_code=201)
-def student_voice_call(user: CurrentUser = Depends(require_student), db: Client = Depends(get_db)):
+def student_voice_call(body: StudentCallRequest | None = None, user: CurrentUser = Depends(require_student),
+                       db: Client = Depends(get_db)):
     """A student talks to the AI voice agent from the browser (web call, free Retell credit)."""
     limit(db, f"student-call-h:{user.id}", 3, 3600, "You can start 3 voice calls per hour. Please try again later.")
     limit(db, f"student-call-d:{user.id}", 6, 86400, "Daily voice call limit reached. Please use the AI chat or try tomorrow.")
-    return calls.start_web_call(db, user.id, None, CallPurpose.general_help.value, user.id, "student")
+    lang = (body or StudentCallRequest()).language.value
+    return calls.start_web_call(db, user.id, None, CallPurpose.general_help.value, user.id, "student", language=lang)
 
 
 @router.post("/webhooks/retell", status_code=204)

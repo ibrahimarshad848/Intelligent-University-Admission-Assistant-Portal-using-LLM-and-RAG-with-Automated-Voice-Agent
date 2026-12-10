@@ -78,8 +78,63 @@ def _field(obj: Any, name: str) -> Any:
     return val
 
 
+# ----------------------------------------------------------------------------- language + voice
+LANG = {
+    "ur": {"code": "ur-IN", "name": "Urdu",
+           "rule": "LANGUAGE RULE: Speak ONLY in Urdu for the whole call, even if the student uses English words. "
+                   "Never switch to English sentences. Write your replies in Urdu script.",
+           "hello": "السلام علیکم{name}! میں {agent} ہوں، انڈس یونیورسٹی ایڈمیشن آفس سے۔ "
+                    "بتائیے، میں آپ کی کیا مدد کر سکتی ہوں؟"},
+    "en": {"code": "en-IN", "name": "English",
+           "rule": "LANGUAGE RULE: Speak ONLY in simple English for the whole call, even if the student uses Urdu "
+                   "words. Never switch to Urdu.",
+           "hello": "Assalam o Alaikum{name}! I am {agent} from Indus University admissions. How can I help you today?"},
+}
+# Accents we prefer for a Pakistani-sounding female voice (best first).
+_ACCENTS = ("pakistan", "urdu", "punjab", "indian", "india", "hindi", "south asian", "british")
+_voice_cache: dict[str, str | None] = {}
+
+
+def pick_voice(lang: str) -> str | None:
+    """A female voice with a Pakistani / South Asian accent from this Retell workspace (cached).
+    RETELL_VOICE_ID_UR / RETELL_VOICE_ID_EN in the settings win if set."""
+    s = get_settings()
+    forced = s.retell_voice_id_ur if lang == "ur" else s.retell_voice_id_en
+    if forced:
+        return forced
+    if lang in _voice_cache:
+        return _voice_cache[lang]
+    try:
+        voices = [v for v in _retell().voice.list() if v.gender == "female"]
+    except Exception:  # noqa: BLE001
+        return None
+    def rank(v) -> tuple:
+        acc = f"{v.accent or ''} {v.voice_name}".lower()
+        a = next((i for i, k in enumerate(_ACCENTS) if k in acc), len(_ACCENTS))
+        # ElevenLabs voices speak Urdu best; others are fine for English.
+        p = 0 if v.provider == "elevenlabs" else (1 if lang == "en" else 2)
+        return (a, p)
+    best = sorted(voices, key=rank)[0].voice_id if voices else None
+    _voice_cache[lang] = best
+    return best
+
+
+def _override(lang: str, student_name: str) -> dict:
+    s = get_settings()
+    L = LANG[lang]
+    name = "" if not student_name or student_name == "Student" else f" {student_name.split()[0]}"
+    agent: dict[str, Any] = {"language": L["code"], "stt_mode": "accurate"}
+    voice = pick_voice(lang)
+    if voice:
+        agent["voice_id"] = voice
+        if lang == "ur" and voice.startswith("11labs"):
+            agent["voice_model"] = "eleven_v3_conversational"  # ElevenLabs model that speaks Urdu
+    return {"agent": agent, "retell_llm": {"begin_message": L["hello"].format(name=name, agent=s.retell_agent_name)}}
+
+
 def start_web_call(db: Client, student_id: str, application_id: str | None, purpose: str, admin_id: str,
-                   started_by_role: str = "admin") -> dict:
+                   started_by_role: str = "admin", language: str = "en") -> dict:
+    language = language if language in LANG else "en"
     s = get_settings()
     agent_id = s.retell_agent_id
     if not agent_id:
@@ -88,19 +143,31 @@ def start_web_call(db: Client, student_id: str, application_id: str | None, purp
     log = db.table("call_logs").insert({
         "student_id": student_id, "application_id": ctx["application_id"] or None,
         "initiated_by": admin_id, "provider": "retell", "purpose": purpose, "status": "queued",
-        "started_by_role": started_by_role, "agent_name": s.retell_agent_name,
+        "started_by_role": started_by_role, "agent_name": s.retell_agent_name, "language": language,
     }).execute().data[0]
-    try:
-        call = _retell().call.create_web_call(
-            agent_id=agent_id,
-            metadata={"call_log_id": log["id"]},
-            retell_llm_dynamic_variables={**{k: str(v) for k, v in ctx.items()}, "call_purpose": purpose,
-                                          "agent_name": s.retell_agent_name},
-        )
-    except Exception as e:  # noqa: BLE001
+    L = LANG[language]
+    dyn = {**{k: str(v) for k, v in ctx.items()}, "agent_name": s.retell_agent_name,
+           "call_language": L["name"], "language_rule": L["rule"],
+           # The live agent prompt already prints {{call_purpose}}, so the language rule rides along with it.
+           "call_purpose": f"{purpose}. {L['rule']}"}
+    base = {"agent_id": agent_id, "metadata": {"call_log_id": log["id"], "language": language},
+            "retell_llm_dynamic_variables": dyn}
+    full = _override(language, ctx["student_name"])
+    # If Retell refuses a setting (e.g. a voice/model combination), retry with less, so the call still starts.
+    attempts = [full, {"agent": {"language": full["agent"]["language"]}, "retell_llm": full["retell_llm"]},
+                {"agent": {"language": full["agent"]["language"]}}, None]
+    call, err = None, None
+    for ov in attempts:
+        try:
+            call = _retell().call.create_web_call(**base, **({"agent_override": ov} if ov else {}))
+            break
+        except Exception as e:  # noqa: BLE001
+            err = e
+    if call is None:
+        e = err
         db.table("call_logs").update({"status": "failed", "summary": f"Could not start call: {e}"[:500]}) \
             .eq("id", log["id"]).execute()
-        raise HTTPException(502, f"Retell could not start the call: {e}")
+        raise HTTPException(502, f"Retell could not start the call: {e}")  # noqa: B904
     db.table("call_logs").update({"external_call_id": call.call_id}).eq("id", log["id"]).execute()
     # Retell now answers with transport "gateway" + ICE servers. The browser SDK must get these too,
     # otherwise it tries the old LiveKit room and fails with "Error starting call".
@@ -109,6 +176,7 @@ def start_web_call(db: Client, student_id: str, application_id: str | None, purp
     return {
         "call_log_id": log["id"], "call_id": call.call_id, "access_token": call.access_token,
         "transport": _field(call, "transport"), "ice_servers": ice,
+        "language": language,
         "agent": {"name": s.retell_agent_name, "role": "Indus University admission assistant",
                   "student_name": ctx["student_name"]},
     }

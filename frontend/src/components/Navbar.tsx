@@ -3,7 +3,7 @@ import logoSrc from "@/assets/logo.svg";
 export default function Navbar() {
   return (
     <nav
-      className="fixed top-0 left-0 right-0 z-50"
+      className="fixed top-0 left-0 right-0 z-50 site-navbar"
       style={{
         padding: "0 40px",
         height: "64px",
