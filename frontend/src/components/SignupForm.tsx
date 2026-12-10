@@ -1,10 +1,7 @@
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import { api } from "@/lib/api";
 
 type Props = {
-  inputStyle: (field: string) => CSSProperties;
-  labelStyle: CSSProperties;
-  setFocusedField: (f: string | null) => void;
   onDone: (message: string) => void;
   onBack: () => void;
   onError: (message: string | null) => void;
@@ -12,18 +9,17 @@ type Props = {
 
 /** Quick student signup: only what is needed to create the account.
  *  Marks, CNIC and phone are added later in My Profile (needed before applying). */
-export default function SignupForm({ inputStyle, labelStyle, setFocusedField, onDone, onBack, onError }: Props) {
+export default function SignupForm({ onDone, onBack, onError }: Props) {
   const [f, setF] = useState({ full_name: "", email: "", password: "", confirm: "" });
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
-  const field = (k: keyof typeof f, label: string, type = "text", placeholder = "") => (
-    <div>
-      <label style={labelStyle}>{label}</label>
-      <input type={type} placeholder={placeholder} value={f[k]} onChange={set(k)} autoComplete={type === "password" ? "new-password" : undefined}
-        onFocus={() => setFocusedField(k)} onBlur={() => setFocusedField(null)} style={inputStyle(k)} />
+  const field = (k: keyof typeof f, label: string, type = "text", placeholder = "", auto?: string) => (
+    <div className="field">
+      <label className="label" htmlFor={`su-${k}`}>{label}</label>
+      <input id={`su-${k}`} className="input" type={type} placeholder={placeholder} value={f[k]} onChange={set(k)}
+        autoComplete={auto ?? (type === "password" ? "new-password" : undefined)} />
     </div>
   );
-  const row: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "10px" };
 
   const submit = async () => {
     onError(null);
@@ -49,29 +45,21 @@ export default function SignupForm({ inputStyle, labelStyle, setFocusedField, on
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-      {field("full_name", "Full Name", "text", "As on your CNIC / B-Form")}
-      {field("email", "Email Address", "email", "you@example.com")}
-      <div style={row}>
-        {field("password", "Password", "password", "8+ letters & numbers")}
-        {field("confirm", "Confirm Password", "password")}
+    <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      {field("full_name", "Full name", "text", "As on your CNIC / B-Form", "name")}
+      {field("email", "Email address", "email", "you@example.com", "email")}
+      <div className="grid-2" style={{ gap: 12 }}>
+        {field("password", "Password", "password", "8+ letters and numbers")}
+        {field("confirm", "Confirm password", "password")}
       </div>
-      <p style={{ fontFamily: "'Inter'", fontSize: "12px", color: "rgba(148,197,255,0.7)", margin: 0 }}>
-        You can add your marks, CNIC and phone later in My Profile, before you apply.
-      </p>
-      <button type="button" onClick={submit} disabled={busy} style={{
-        width: "100%", padding: "13px", background: "linear-gradient(135deg,#2563eb 0%,#1d4ed8 50%,#1e40af 100%)",
-        border: "none", borderRadius: "11px", color: "#fff", fontSize: "14.5px", fontWeight: 600,
-        fontFamily: "'Poppins'", cursor: busy ? "wait" : "pointer",
-      }}>
-        {busy ? "Creating account..." : "Create Student Account"}
+      <p className="hint">You can add your marks, CNIC and phone later in My Profile, before you apply.</p>
+      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>
+        {busy ? "Creating account..." : "Create student account"}
       </button>
-      <p style={{ fontFamily: "'Inter'", fontSize: "12.5px", color: "rgba(148,197,255,0.6)", textAlign: "center", margin: 0 }}>
+      <p className="center small muted">
         Already have an account?{" "}
-        <a href="#" onClick={(e) => { e.preventDefault(); onBack(); }} style={{ color: "rgba(96,165,250,0.9)", fontWeight: 600, textDecoration: "none" }}>
-          Sign in
-        </a>
+        <button type="button" className="btn btn-link small" onClick={onBack}>Sign in</button>
       </p>
-    </div>
+    </form>
   );
 }

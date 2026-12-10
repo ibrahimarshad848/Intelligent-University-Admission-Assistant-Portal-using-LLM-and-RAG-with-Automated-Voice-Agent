@@ -1,13 +1,11 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import StudentNavbar from "../../components/StudentNavbar";
+import { ChevronDown, ClipboardList, FileText, FolderCheck, Info, Check } from "lucide-react";
+import StudentLayout from "../../components/StudentLayout";
+import { PageHeader, Empty, LoadError, SkeletonRows } from "../../components/ui";
 import { useApi } from "@/lib/useApi";
 
 type ApiDoc = { id: string; name: string; description: string | null; is_mandatory: boolean; program: { name: string } | null };
-const STYLES = [
-  { icon: "📋", color: "#2563eb", bg: "#eff6ff" }, { icon: "📝", color: "#7c3aed", bg: "#f5f3ff" },
-  { icon: "🏆", color: "#059669", bg: "#f0fdf4" }, { icon: "✅", color: "#f59e0b", bg: "#fffbeb" },
-];
+const STYLES = [{ icon: ClipboardList, tone: "" }, { icon: FileText, tone: "icon-tile-gold" }, { icon: FolderCheck, tone: "icon-tile-green" }, { icon: FileText, tone: "icon-tile-ink" }];
 
 function toStages(rows: ApiDoc[]) {
   const groups = new Map<string, ApiDoc[]>();
@@ -24,12 +22,11 @@ function toStages(rows: ApiDoc[]) {
 }
 
 export default function RequiredDocuments() {
-  const navigate = useNavigate();
   // the checklist is remembered on this device
   const [checked, setChecked] = useState<Record<string, boolean>>(() => {
     try { return JSON.parse(localStorage.getItem("indus_doc_checklist") ?? "{}"); } catch { return {}; }
   });
-  const { data, loading, error } = useApi<ApiDoc[]>("/required-documents", []);
+  const { data, loading, error, reload } = useApi<ApiDoc[]>("/required-documents", []);
   const stages = toStages(data);
   const [openState, setOpenStage] = useState<string | null | undefined>(undefined);
   const openStage = openState === undefined ? stages[0]?.stage ?? null : openState;
@@ -45,164 +42,75 @@ export default function RequiredDocuments() {
   const pct = totalDocs ? Math.round((checkedCount / totalDocs) * 100) : 0;
 
   return (
-    <div style={{ minHeight: "100vh", background: "#f0f4ff", fontFamily: "'Inter', sans-serif" }}>
-      <StudentNavbar />
-      <div style={{ maxWidth: 860, margin: "0 auto", padding: "32px 20px" }}>
+    <StudentLayout title="Required Documents">
+      <div className="page page-narrow">
+        <PageHeader eyebrow="University info" title="Required documents"
+          subtitle="Tick each document as you get it ready. Upload them from My Applications after you apply." />
 
-        <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "20px" }}>
-          <span onClick={() => navigate("/student/dashboard")} style={{ fontSize: "13px", color: "#2563eb", cursor: "pointer", fontWeight: 500 }}>Dashboard</span>
-          <span style={{ color: "#94a3b8" }}>/</span>
-          <span style={{ fontSize: "13px", color: "#64748b" }}>Required Documents</span>
-        </div>
-
-        <h1 style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "clamp(22px,4vw,30px)", color: "#1e293b", margin: "0 0 8px" }}>
-          Required <span style={{ color: "#2563eb" }}>Documents</span>
-        </h1>
-        <p style={{ color: "#64748b", fontSize: "14px", margin: "0 0 24px" }}>
-          Tick each document as you get it ready. Upload them from My Applications after you apply.
-        </p>
-
-        {/* Progress */}
-        <div style={{
-          background: "#fff", borderRadius: "14px",
-          border: "1.5px solid #e5eaf5", padding: "20px",
-          marginBottom: "24px",
-          boxShadow: "0 2px 8px rgba(37,99,235,0.05)",
-        }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "10px" }}>
+        <div className="card" style={{ marginBottom: 20 }}>
+          <div className="row-between" style={{ marginBottom: 10 }}>
             <div>
-              <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "15px", color: "#1e293b" }}>
-                Document Progress
-              </div>
-              <div style={{ fontSize: "13px", color: "#64748b" }}>
-                {checkedCount} of {totalDocs} documents prepared
-              </div>
+              <h3 style={{ fontSize: 16 }}>Your checklist</h3>
+              <div className="small muted">{checkedCount} of {totalDocs} documents prepared · saved on this device</div>
             </div>
-            <div style={{
-              fontFamily: "'Poppins', sans-serif", fontWeight: 700,
-              fontSize: "24px", color: "#2563eb",
-            }}>
-              {pct}%
-            </div>
+            <div className="serif" style={{ fontWeight: 700, fontSize: 26, color: pct === 100 ? "var(--c-success)" : "var(--c-primary)" }}>{pct}%</div>
           </div>
-          <div style={{ height: "8px", background: "#f1f5f9", borderRadius: "4px", overflow: "hidden" }}>
-            <div style={{
-              height: "100%",
-              width: `${pct}%`,
-              background: "linear-gradient(90deg, #2563eb, #7c3aed)",
-              borderRadius: "4px",
-              transition: "width 0.4s ease",
-            }} />
+          <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+            <span style={{ width: `${pct}%`, background: pct === 100 ? "var(--c-success)" : undefined }} />
           </div>
         </div>
 
-        {/* Stage accordion */}
-        {stages.length === 0 && (
-          <p style={{ color: "#64748b", fontSize: "14px" }}>
-            {loading ? "Loading documents..." : error ? `⚠️ ${error}` : "The document list has not been added yet."}
-          </p>
-        )}
-        {stages.map((stage) => (
-          <div key={stage.stage} style={{
-            background: "#fff", borderRadius: "14px",
-            border: `1.5px solid ${openStage === stage.stage ? stage.color : "#e5eaf5"}`,
-            marginBottom: "14px",
-            boxShadow: "0 2px 8px rgba(37,99,235,0.05)",
-            overflow: "hidden",
-            transition: "border-color 0.2s",
-          }}>
-            <button
-              onClick={() => setOpenStage(openStage === stage.stage ? null : stage.stage)}
-              style={{
-                width: "100%", padding: "16px 20px",
-                display: "flex", alignItems: "center", gap: "12px",
-                background: "none", border: "none", cursor: "pointer",
-                textAlign: "left",
-              }}
-            >
-              <div style={{
-                width: 40, height: 40, borderRadius: "10px",
-                background: stage.bg, display: "flex",
-                alignItems: "center", justifyContent: "center", fontSize: "18px", flexShrink: 0,
-              }}>{stage.icon}</div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: "15px", color: "#1e293b" }}>
-                  {stage.stage}
-                </div>
-                <div style={{ fontSize: "12px", color: "#64748b" }}>
-                  {stage.docs.length} documents · {stage.docs.filter(d => d.required).length} required
-                </div>
-              </div>
-              <svg
-                width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-                style={{ transform: openStage === stage.stage ? "rotate(180deg)" : "rotate(0)", transition: "transform 0.2s" }}
-              >
-                <polyline points="6 9 12 15 18 9"/>
-              </svg>
-            </button>
+        {error ? <LoadError message={error} onRetry={reload} /> : loading && !data.length ? (
+          <div className="card"><SkeletonRows rows={5} /></div>
+        ) : stages.length === 0 ? (
+          <div className="card"><Empty icon={FolderCheck} title="No documents listed yet">The document list has not been added yet.</Empty></div>
+        ) : stages.map((stage) => {
+          const open = openStage === stage.stage;
+          const Icon = stage.icon;
+          return (
+            <section key={stage.stage} className="card card-flush" style={{ marginBottom: 14, borderColor: open ? "var(--c-border-strong)" : undefined }}>
+              <button type="button" className="list-btn" aria-expanded={open} onClick={() => setOpenStage(open ? null : stage.stage)}
+                style={{ margin: 0, padding: "16px 20px", borderRadius: 0 }}>
+                <span className={`icon-tile ${stage.tone}`} aria-hidden><Icon size={18} /></span>
+                <span className="grow">
+                  <span className="serif strong" style={{ display: "block", fontSize: 15 }}>{stage.stage}</span>
+                  <span className="xsmall muted">{stage.docs.length} documents · {stage.docs.filter(d => d.required).length} required</span>
+                </span>
+                <ChevronDown size={18} className="faint" style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform 0.2s" }} aria-hidden />
+              </button>
 
-            {openStage === stage.stage && (
-              <div style={{ padding: "0 20px 16px", borderTop: "1px solid #f1f5f9" }}>
-                {stage.docs.map((doc, i) => {
-                  const key = `${stage.stage}-${doc.name}`;
-                  return (
-                    <div key={i} style={{
-                      display: "flex", alignItems: "flex-start", gap: "12px",
-                      padding: "12px 0",
-                      borderBottom: i < stage.docs.length - 1 ? "1px solid #f8faff" : "none",
-                    }}>
-                      <div
-                        onClick={() => toggle(key)}
-                        style={{
-                          width: 20, height: 20, borderRadius: "5px", flexShrink: 0,
-                          border: `2px solid ${checked[key] ? stage.color : "#cbd5e1"}`,
-                          background: checked[key] ? stage.color : "transparent",
-                          display: "flex", alignItems: "center", justifyContent: "center",
-                          cursor: "pointer", marginTop: "1px", transition: "all 0.15s",
-                        }}
-                      >
-                        {checked[key] && (
-                          <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
-                            <path d="M1 4L3.5 6.5L9 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                          </svg>
-                        )}
-                      </div>
-                      <div style={{ flex: 1 }}>
-                        <div style={{
-                          fontSize: "13.5px", color: checked[key] ? "#94a3b8" : "#1e293b",
-                          fontWeight: 500,
-                          textDecoration: checked[key] ? "line-through" : "none",
-                          transition: "all 0.15s",
-                        }}>
-                          {doc.name}
-                          {doc.required && (
-                            <span style={{
-                              marginLeft: "6px", fontSize: "10px",
-                              background: "#fee2e2", color: "#b91c1c",
-                              borderRadius: "4px", padding: "1px 6px", fontWeight: 600,
-                            }}>Required</span>
-                          )}
-                        </div>
-                        <div style={{ fontSize: "11.5px", color: "#94a3b8", marginTop: "2px" }}>{doc.note}</div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        ))}
+              {open && (
+                <ul className="list" style={{ padding: "0 20px 6px", borderTop: "1px solid var(--c-border)" }}>
+                  {stage.docs.map((doc, i) => {
+                    const key = `${stage.stage}-${doc.name}`;
+                    const on = !!checked[key];
+                    return (
+                      <li key={i} style={{ alignItems: "flex-start" }}>
+                        <label className="row" style={{ alignItems: "flex-start", cursor: "pointer", flex: 1, gap: 12 }}>
+                          <input type="checkbox" className="sr-only" checked={on} onChange={() => toggle(key)} />
+                          <span className={`tick${on ? " on" : ""}`} aria-hidden>{on && <Check size={13} strokeWidth={3} />}</span>
+                          <span className="grow">
+                            <span className="row-wrap" style={{ gap: 8 }}>
+                              <span className="strong" style={{ fontSize: 14, color: on ? "var(--c-text-3)" : undefined, textDecoration: on ? "line-through" : "none" }}>{doc.name}</span>
+                              {doc.required && <span className="badge badge-danger">Required</span>}
+                            </span>
+                            {doc.note && <span className="xsmall muted" style={{ display: "block", marginTop: 3 }}>{doc.note}</span>}
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          );
+        })}
 
-        <div style={{
-          padding: "14px 18px", background: "#eff6ff",
-          border: "1px solid #bfdbfe", borderRadius: "12px",
-          fontSize: "13px", color: "#1d4ed8",
-          display: "flex", alignItems: "center", gap: "8px",
-        }}>
-          <span>💡</span>
-          <span>Always get documents attested by a gazetted officer where required. Keep originals safe and carry extra photocopies on admission day.</span>
+        <div className="alert alert-info" style={{ marginTop: 6 }}>
+          <Info size={16} aria-hidden />
+          <span>Get documents attested by a gazetted officer where required. Keep originals safe and carry extra photocopies on admission day.</span>
         </div>
       </div>
-    </div>
+    </StudentLayout>
   );
 }

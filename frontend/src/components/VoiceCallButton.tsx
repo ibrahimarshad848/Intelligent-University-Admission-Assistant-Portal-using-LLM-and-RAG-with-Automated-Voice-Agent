@@ -1,9 +1,10 @@
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
+import { PhoneCall } from "lucide-react";
 import CallPopup from "./CallPopup";
 import { useVoiceCall } from "@/lib/useVoiceCall";
 
 /** Student talks to the Retell AI voice agent from the browser (needs a microphone). Opens a phone-style popup. */
-export default function VoiceCallButton({ style, compact }: { style?: CSSProperties; compact?: boolean }) {
+export default function VoiceCallButton({ className = "btn", label = "Call admission agent" }: { className?: string; label?: string }) {
   const call = useVoiceCall("/student/voice-call");
   const [open, setOpen] = useState(false);
   const begin = () => { call.reset(); setOpen(true); };
@@ -11,14 +12,8 @@ export default function VoiceCallButton({ style, compact }: { style?: CSSPropert
 
   return (
     <>
-      <button type="button" onClick={begin} style={{
-        display: "flex", alignItems: "center", gap: "8px", justifyContent: "center",
-        padding: compact ? "6px 12px" : "10px 20px", borderRadius: "10px", border: "none", cursor: "pointer",
-        background: "rgba(255,255,255,0.18)", color: "#fff",
-        fontFamily: "'Poppins', sans-serif", fontWeight: 600, fontSize: compact ? "12.5px" : "14px",
-        ...style,
-      }}>
-        📞 Call Admission Agent
+      <button type="button" onClick={begin} className={className}>
+        <PhoneCall size={16} aria-hidden /> {label}
       </button>
       {open && <CallPopup call={call} onClose={close} onRetry={call.reset}
         onChoose={(language) => void call.start({ language })}

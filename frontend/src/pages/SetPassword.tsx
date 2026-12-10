@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import AnimatedBackground from "../components/AnimatedBackground";
+import AuthLayout from "../components/AuthLayout";
+import { Alert } from "../components/ui";
 import { api } from "@/lib/api";
 
 /**
@@ -45,44 +46,34 @@ export default function SetPassword() {
     }
   };
 
-  const input: React.CSSProperties = {
-    width: "100%", padding: "12px 14px", borderRadius: "11px", border: "1px solid rgba(255,255,255,0.14)",
-    background: "rgba(255,255,255,0.07)", color: "#e2eeff", fontSize: "14px", outline: "none",
-  };
-
   return (
-    <div style={{ width: "100%", minHeight: "100dvh", position: "relative", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", padding: "16px" }}>
-      <AnimatedBackground />
-      <div style={{
-        position: "relative", zIndex: 10, width: "min(420px, 100%)", padding: "28px",
-        background: "rgba(15,23,42,0.78)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: "18px",
-        color: "#e2eeff", fontFamily: "'Inter', sans-serif", display: "flex", flexDirection: "column", gap: "12px",
-      }}>
-        <h1 style={{ fontFamily: "'Poppins', sans-serif", fontSize: "20px", fontWeight: 700, margin: 0, textAlign: "center" }}>
-          {kind === "invite" ? "Welcome! Set your password" : "Set a new password"}
-        </h1>
-        {error && (
-          <div role="alert" style={{ padding: "9px 12px", borderRadius: "9px", fontSize: "12.5px", background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)", color: "rgba(252,165,165,0.95)" }}>
-            {error}
-          </div>
-        )}
+    <AuthLayout>
+      <form className="auth-card fade-up stack" noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <div>
+          <span className="eyebrow">{kind === "invite" ? "Welcome" : "Account recovery"}</span>
+          <h2 style={{ marginTop: 6 }}>{kind === "invite" ? "Set your password" : "Set a new password"}</h2>
+          <p className="sub">Use at least 8 characters with letters and numbers.</p>
+        </div>
+        {error && <Alert tone="error">{error}</Alert>}
         {token.current !== null || !error ? (
           <>
-            <input type="password" placeholder="New password (8+ letters & numbers)" autoComplete="new-password"
-              value={password} onChange={(e) => setPassword(e.target.value)} style={input} />
-            <input type="password" placeholder="Confirm new password" autoComplete="new-password"
-              value={confirm} onChange={(e) => setConfirm(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") void save(); }} style={input} />
-            <button type="button" onClick={save} disabled={busy} style={{
-              padding: "12px", borderRadius: "11px", border: "none", cursor: busy ? "wait" : "pointer",
-              background: "linear-gradient(135deg,#2563eb,#1d4ed8)", color: "#fff", fontWeight: 600, fontSize: "14px",
-            }}>{busy ? "Saving..." : "Save password"}</button>
+            <div className="field">
+              <label className="label" htmlFor="sp-new">New password</label>
+              <input id="sp-new" className="input" type="password" placeholder="8+ letters and numbers" autoComplete="new-password"
+                value={password} onChange={(e) => setPassword(e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="sp-confirm">Confirm new password</label>
+              <input id="sp-confirm" className="input" type="password" autoComplete="new-password"
+                value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+            </div>
+            <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>
+              {busy ? "Saving..." : "Save password"}
+            </button>
           </>
         ) : null}
-        <button type="button" onClick={() => navigate("/", { replace: true })} style={{
-          background: "none", border: "none", color: "rgba(96,165,250,0.9)", cursor: "pointer", fontSize: "13px",
-        }}>Back to login</button>
-      </div>
-    </div>
+        <button type="button" className="btn btn-ghost btn-block" onClick={() => navigate("/", { replace: true })}>Back to login</button>
+      </form>
+    </AuthLayout>
   );
 }
