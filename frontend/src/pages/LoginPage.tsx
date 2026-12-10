@@ -6,12 +6,13 @@ export default function LoginPage() {
   return (
     <div
       style={{
-        width: "100vw",
-        height: "100vh",
+        // minHeight (not height) + no overflow:hidden, so the page scrolls when zoomed in (Ctrl +)
+        width: "100%",
+        minHeight: "100dvh",
         position: "relative",
         display: "flex",
         flexDirection: "column",
-        overflow: "hidden",
+        overflowX: "clip",
       }}
     >
       <AnimatedBackground />
@@ -24,7 +25,8 @@ export default function LoginPage() {
           justifyContent: "center",
           position: "relative",
           zIndex: 10,
-          paddingTop: "64px",
+          paddingTop: "84px",
+          paddingBottom: "32px",
         }}
       >
         <div

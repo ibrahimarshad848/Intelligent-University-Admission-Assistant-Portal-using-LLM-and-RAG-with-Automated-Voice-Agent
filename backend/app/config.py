@@ -22,6 +22,15 @@ class Settings(BaseSettings):
     # Retell AI calling agent (free trial credit only)
     retell_api_key: str = ""
     retell_agent_id: str = ""
+    retell_agent_name: str = "Ayesha"  # name shown to students in the call popup
+
+    # Email (free): Gmail SMTP with an App Password (500 emails/day) or any other SMTP.
+    # Empty = fall back to Supabase's built-in mailer (only 2 emails per hour).
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 465
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from_name: str = "Indus University Admissions"
 
     admin_email_domain: str = ""
     frontend_urls: str = "http://localhost:5173"

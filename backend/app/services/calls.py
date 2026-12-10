@@ -70,27 +70,48 @@ def student_context(db: Client, student_id: str, application_id: str | None) -> 
     }
 
 
-def start_web_call(db: Client, student_id: str, application_id: str | None, purpose: str, admin_id: str) -> dict:
-    agent_id = get_settings().retell_agent_id
+def _field(obj: Any, name: str) -> Any:
+    """Reads a field from the Retell response, also when this SDK version does not know it yet."""
+    val = getattr(obj, name, None)
+    if val is None:
+        val = (getattr(obj, "model_extra", None) or {}).get(name)
+    return val
+
+
+def start_web_call(db: Client, student_id: str, application_id: str | None, purpose: str, admin_id: str,
+                   started_by_role: str = "admin") -> dict:
+    s = get_settings()
+    agent_id = s.retell_agent_id
     if not agent_id:
         raise HTTPException(500, "RETELL_AGENT_ID is missing in .env")
     ctx = student_context(db, student_id, application_id)
     log = db.table("call_logs").insert({
         "student_id": student_id, "application_id": ctx["application_id"] or None,
         "initiated_by": admin_id, "provider": "retell", "purpose": purpose, "status": "queued",
+        "started_by_role": started_by_role, "agent_name": s.retell_agent_name,
     }).execute().data[0]
     try:
         call = _retell().call.create_web_call(
             agent_id=agent_id,
             metadata={"call_log_id": log["id"]},
-            retell_llm_dynamic_variables={**{k: str(v) for k, v in ctx.items()}, "call_purpose": purpose},
+            retell_llm_dynamic_variables={**{k: str(v) for k, v in ctx.items()}, "call_purpose": purpose,
+                                          "agent_name": s.retell_agent_name},
         )
     except Exception as e:  # noqa: BLE001
         db.table("call_logs").update({"status": "failed", "summary": f"Could not start call: {e}"[:500]}) \
             .eq("id", log["id"]).execute()
         raise HTTPException(502, f"Retell could not start the call: {e}")
     db.table("call_logs").update({"external_call_id": call.call_id}).eq("id", log["id"]).execute()
-    return {"call_log_id": log["id"], "call_id": call.call_id, "access_token": call.access_token}
+    # Retell now answers with transport "gateway" + ICE servers. The browser SDK must get these too,
+    # otherwise it tries the old LiveKit room and fails with "Error starting call".
+    ice = _field(call, "ice_servers") or []
+    ice = [i.model_dump(exclude_none=True) if hasattr(i, "model_dump") else i for i in ice]
+    return {
+        "call_log_id": log["id"], "call_id": call.call_id, "access_token": call.access_token,
+        "transport": _field(call, "transport"), "ice_servers": ice,
+        "agent": {"name": s.retell_agent_name, "role": "Indus University admission assistant",
+                  "student_name": ctx["student_name"]},
+    }
 
 
 def handle_event(db: Client, payload: dict[str, Any]) -> None:
@@ -110,6 +131,8 @@ def handle_event(db: Client, payload: dict[str, Any]) -> None:
             "started_at": _ms_to_iso(call.get("start_timestamp")),
             "ended_at": _ms_to_iso(call.get("end_timestamp")),
             "duration_seconds": round(call["duration_ms"] / 1000) if call.get("duration_ms") else None,
+            "recording_url": call.get("recording_url"),
+            "disconnection_reason": call.get("disconnection_reason"),
         }
         summary = (call.get("call_analysis") or {}).get("call_summary")
         if summary:
@@ -121,3 +144,25 @@ def handle_event(db: Client, payload: dict[str, Any]) -> None:
     log_id = (call.get("metadata") or {}).get("call_log_id")
     if not rows and log_id:
         db.table("call_logs").update({**changes, "external_call_id": call_id}).eq("id", log_id).execute()
+
+
+def sync_unfinished(db: Client, rows: list[dict], max_calls: int = 5) -> bool:
+    """If Retell's webhook was missed, fetch the result of old unfinished calls directly.
+    Returns True when any row changed."""
+    if not get_settings().retell_api_key:
+        return False
+    now = datetime.now(timezone.utc)
+    changed = False
+    todo = [r for r in rows if r.get("status") in ("queued", "in_progress") and r.get("external_call_id")
+            and (now - datetime.fromisoformat(str(r["created_at"]).replace("Z", "+00:00"))).total_seconds() > 120]
+    for r in todo[:max_calls]:
+        try:
+            call = _retell().call.retrieve(r["external_call_id"]).model_dump()
+        except Exception:  # noqa: BLE001
+            continue
+        if call.get("call_status") in ("ended", "error", "not_connected"):
+            if call.get("call_status") == "not_connected":
+                call["call_status"] = "error"
+            handle_event(db, {"event": "call_ended", "call": call})
+            changed = True
+    return changed

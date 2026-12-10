@@ -6,10 +6,32 @@ from ..auth import CurrentUser, get_current_user
 from ..config import get_settings
 from ..db import get_db, new_anon_client
 from ..ratelimit import client_ip, limit
+from ..services import mailer
 from ..schemas import (Academics, AdminOtpSend, AdminOtpVerify, EmailOnly, LoginRequest, ProfileUpdate, RefreshRequest,
                        SetPasswordRequest, StudentSignup)
 
 router = APIRouter(prefix="/auth", tags=["Login & Signup"])
+
+
+def make_link(db: Client, kind: str, email: str, redirect_to: str, password: str | None = None,
+              data: dict | None = None):
+    """Asks Supabase for a sign-up / sign-in / invite / reset link WITHOUT Supabase sending an email.
+    We send it ourselves through SMTP (see services/mailer.py), so the 2-emails-per-hour limit does not apply."""
+    params: dict = {"type": kind, "email": email, "options": {"redirect_to": redirect_to}}
+    if password:
+        params["password"] = password
+    if data:
+        params["options"]["data"] = data
+    return db.auth.admin.generate_link(params)
+
+
+def _email_confirmed(db: Client, email: str) -> bool | None:
+    """None = no such user."""
+    rows = db.table("profiles").select("id").eq("email", email).limit(1).execute().data
+    if not rows:
+        return None
+    u = db.auth.admin.get_user_by_id(rows[0]["id"]).user
+    return bool(u and u.email_confirmed_at)
 
 
 @router.post("/signup/student", status_code=201)
@@ -22,18 +44,24 @@ def signup_student(body: StudentSignup, request: Request, db: Client = Depends(g
     if body.cnic and db.table("profiles").select("id").eq("cnic", body.cnic).limit(1).execute().data:
         raise HTTPException(409, "An account with this CNIC / B-Form already exists")
 
-    try:
-        # implicit flow: the email link confirms the account by itself, on any device or browser
-        res = new_anon_client(implicit=True).auth.sign_up({
-            "email": email,
-            "password": body.password,
-            "options": {
-                "data": {"full_name": body.full_name, "phone": body.phone or "", "cnic": body.cnic or ""},
-                "email_redirect_to": f"{get_settings().frontend_url}/?verified=1",
-            },
-        })
-    except Exception as e:  # noqa: BLE001
-        raise HTTPException(400, f"Signup failed: {e}")
+    verify_to = f"{get_settings().frontend_url}/?verified=1"
+    meta = {"full_name": body.full_name, "phone": body.phone or "", "cnic": body.cnic or ""}
+    if mailer.configured():
+        try:
+            res = make_link(db, "signup", email, verify_to, password=body.password, data=meta)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, f"Signup failed: {e}")
+        subject, html = mailer.verify_email(body.full_name, res.properties.action_link)
+        mailer.send(db, email, subject, html, "verify")
+    else:
+        try:
+            # implicit flow: the email link confirms the account by itself, on any device or browser
+            res = new_anon_client(implicit=True).auth.sign_up({
+                "email": email, "password": body.password,
+                "options": {"data": meta, "email_redirect_to": verify_to},
+            })
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, f"Signup failed: {e}")
     if res.user is None:
         raise HTTPException(400, "Signup failed")
 
@@ -57,10 +85,18 @@ def resend_verification(body: EmailOnly, request: Request, db: Client = Depends(
     limit(db, f"resend-ip:{client_ip(request)}", 5, 900, "Too many requests. Please wait 15 minutes.")
     limit(db, f"resend-email:{email}", 3, 3600, "A link was sent recently. Please check your inbox and spam folder.")
     try:
-        new_anon_client(implicit=True).auth.resend({
-            "type": "signup", "email": email,
-            "options": {"email_redirect_to": f"{get_settings().frontend_url}/?verified=1"},
-        })
+        if mailer.configured():
+            if _email_confirmed(db, email) is False:
+                # a sign-in link also confirms the email of a not-yet-verified account
+                res = make_link(db, "magiclink", email, f"{get_settings().frontend_url}/?verified=1")
+                name = (res.user.user_metadata or {}).get("full_name", "") if res.user else ""
+                subject, html = mailer.verify_email(name, res.properties.action_link)
+                mailer.send(db, email, subject, html, "verify")
+        else:
+            new_anon_client(implicit=True).auth.resend({
+                "type": "signup", "email": email,
+                "options": {"email_redirect_to": f"{get_settings().frontend_url}/?verified=1"},
+            })
     except Exception:  # noqa: BLE001
         pass  # never reveal whether the email exists or is already verified
     return {"message": "If this account still needs verification, a new link has been sent. Open the newest email."}
@@ -99,7 +135,15 @@ def admin_send_otp(body: AdminOtpSend, request: Request, db: Client = Depends(ge
     limit(db, f"otp-ip:{client_ip(request)}", 5, 900, "Too many sign-in emails requested. Please wait 15 minutes.")
     limit(db, f"otp-email:{email}", 3, 900, "Too many sign-in emails requested. Please wait 15 minutes.")
     is_admin = db.table("profiles").select("id").eq("email", email).eq("role", "admin").limit(1).execute().data
-    if is_admin:
+    if is_admin and mailer.configured():
+        try:
+            res = make_link(db, "magiclink", email, f"{get_settings().frontend_url}/admin/magic")
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, f"Could not make the sign-in link: {e}")
+        subject, html = mailer.signin_link(res.properties.action_link, res.properties.email_otp)
+        if not mailer.send(db, email, subject, html, "signin"):
+            raise HTTPException(502, "The email could not be sent right now. Please try again in a minute.")
+    elif is_admin:
         try:
             new_anon_client(implicit=True).auth.sign_in_with_otp({"email": email, "options": {
                 "should_create_user": False,
@@ -133,9 +177,15 @@ def forgot_password(body: EmailOnly, request: Request, db: Client = Depends(get_
     limit(db, f"forgot-ip:{client_ip(request)}", 5, 900, "Too many reset requests. Please wait 15 minutes.")
     limit(db, f"forgot-email:{email}", 3, 3600, "Too many reset requests. Please wait an hour.")
     try:
-        # implicit flow: the link itself carries the token, so /set-password can finish without a stored secret
-        new_anon_client(implicit=True).auth.reset_password_for_email(
-            email, {"redirect_to": f"{get_settings().frontend_url}/set-password"})
+        if mailer.configured():
+            if _email_confirmed(db, email) is not None:
+                res = make_link(db, "recovery", email, f"{get_settings().frontend_url}/set-password")
+                subject, html = mailer.reset_password(res.properties.action_link)
+                mailer.send(db, email, subject, html, "reset")
+        else:
+            # implicit flow: the link itself carries the token, so /set-password can finish without a stored secret
+            new_anon_client(implicit=True).auth.reset_password_for_email(
+                email, {"redirect_to": f"{get_settings().frontend_url}/set-password"})
     except Exception:  # noqa: BLE001
         pass  # never reveal whether the email exists
     return {"message": "If this email has an account, a reset link has been sent."}
