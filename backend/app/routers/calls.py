@@ -51,8 +51,9 @@ def start_web_call(body: WebCallRequest, admin: CurrentUser = Depends(require_ad
 def student_voice_call(body: StudentCallRequest | None = None, user: CurrentUser = Depends(require_student),
                        db: Client = Depends(get_db)):
     """A student talks to the AI voice agent from the browser (web call, free Retell credit)."""
-    limit(db, f"student-call-h:{user.id}", 3, 3600, "You can start 3 voice calls per hour. Please try again later.")
-    limit(db, f"student-call-d:{user.id}", 6, 86400, "Daily voice call limit reached. Please use the AI chat or try tomorrow.")
+    limit(db, f"student-call-h:{user.id}", 10, 3600,
+          "You have reached the limit of 10 calls this hour. Please try again after a while, or use the AI chat.")
+    limit(db, f"student-call-d:{user.id}", 25, 86400, "Daily voice call limit reached. Please use the AI chat or try tomorrow.")
     lang = (body or StudentCallRequest()).language.value
     return calls.start_web_call(db, user.id, None, CallPurpose.general_help.value, user.id, "student", language=lang)
 
