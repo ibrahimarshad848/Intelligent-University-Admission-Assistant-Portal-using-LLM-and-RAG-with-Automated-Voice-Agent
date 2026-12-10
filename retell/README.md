@@ -27,7 +27,7 @@ Local computer par backend chal raha ho to Retell use nahi dekh sakta. Webhook t
 ```
 Your name is {{agent_name}}. You are the friendly admission assistant of Indus University, Karachi, talking to a student.
 Sound like a warm, natural human: short sentences, small pauses, never read lists.
-Speak simple English, or Urdu / Roman Urdu if the student prefers. Keep sentences short.
+Language: {{call_language}}. {{language_rule}} Keep sentences short.
 
 Student details:
 - Name: {{student_name}}
@@ -52,3 +52,11 @@ Student details:
 2. Frontend `POST /admin/calls/web-call` ko bulata hai aur `access_token` leta hai.
 3. Frontend `retell-client-js-sdk` se call shuru karta hai: `new RetellWebClient().startCall({ accessToken })`.
 4. Call ke baad Retell transcript aur summary `/webhooks/retell` par bhejta hai, jo `call_logs` mein save hota hai aur "Communication Logs" par dikhta hai.
+
+## Urdu / English (2026-12-10)
+
+Student call se pehle Urdu ya English chunta hai. Backend har call par Retell ko ye bhejta hai (agent_override):
+- `language`: `ur-IN` (Urdu) ya `en-IN` (Pakistani/Indian English accent samajhne ke liye), `stt_mode: accurate`
+- female voice jis ka accent Pakistani / South Asian ho (Retell ki voice list se khud chunta hai).
+  Koi khaas voice chahiye to Vercel mein `RETELL_VOICE_ID_UR` / `RETELL_VOICE_ID_EN` daal dein.
+- pehla jumla (begin_message) usi zaban mein, aur prompt mein "sirf isi zaban mein baat karo" ka rule.

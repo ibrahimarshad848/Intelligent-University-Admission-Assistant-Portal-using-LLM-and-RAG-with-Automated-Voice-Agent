@@ -4,7 +4,7 @@ import { useApi, formatDate } from "@/lib/useApi";
 export type CallRecord = {
   id: string; status: string; purpose: string | null; duration_seconds: number | null; summary: string | null;
   transcript: string | null; recording_url: string | null; disconnection_reason: string | null;
-  started_by_role: string | null; agent_name: string | null; created_at: string; started_at: string | null;
+  started_by_role: string | null; agent_name: string | null; language: string | null; created_at: string; started_at: string | null;
   student: { full_name: string | null; email: string | null; phone: string | null } | null;
 };
 
@@ -66,6 +66,7 @@ export default function CallRecords() {
                   <tr><td colSpan={7} style={{ ...td, background: "#fbfcff", whiteSpace: "normal" }}>
                     <div style={{ display: "grid", gap: "10px", maxWidth: 900 }}>
                       <div><b>Purpose:</b> {(c.purpose ?? "general help").replace(/_/g, " ")}
+                        {c.language && <> · <b>Language:</b> {c.language === "ur" ? "Urdu" : "English"}</>}
                         {c.disconnection_reason && <> · <b>Ended because:</b> {reason(c.disconnection_reason)}</>}</div>
                       {c.summary && <div><b>Summary:</b> {c.summary}</div>}
                       {c.recording_url && <div><b>Recording:</b><br /><audio controls preload="none" src={c.recording_url} style={{ width: "100%", maxWidth: 420 }} /></div>}
