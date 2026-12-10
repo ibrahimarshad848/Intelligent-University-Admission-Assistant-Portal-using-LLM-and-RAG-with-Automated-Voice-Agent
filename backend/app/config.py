@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from_name: str = "Indus University Admissions"
+    # Reminder email after a student used the AI chat / voice call and went quiet (minutes; 1440 = 1 day).
+    reminder_delay_minutes: int = 30
+    public_api_url: str = "https://indus-admission-api.vercel.app"  # used in unsubscribe links
 
     admin_email_domain: str = ""
     frontend_urls: str = "http://localhost:5173"
