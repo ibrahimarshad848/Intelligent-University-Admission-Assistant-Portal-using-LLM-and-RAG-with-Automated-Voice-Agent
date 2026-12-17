@@ -140,7 +140,6 @@
 .auth-card {
   width: 100%; max-width: 440px; background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--r-xl);
   box-shadow: var(--shadow-raised-hover); padding: clamp(20px, 5vw, 32px);
-  border-top: 4px solid var(--c-primary);
 }
 .auth-card h2 { font-size: var(--fs-2xl); }
 .auth-card .sub { color: var(--c-text-2); font-size: var(--fs-md); margin-top: 6px; }
@@ -156,12 +155,56 @@
 .otp input:focus { border-color: var(--c-primary); box-shadow: var(--shadow-inset), var(--focus-ring); }
 .otp input.filled { background: var(--c-primary-soft); border-color: var(--c-primary-line); }
 
-/* Phones and small tablets: the red panel goes away, no top bar, card starts near the top and scrolls */
+.auth-card-head { margin-bottom: 20px; }
+.auth-seg { margin-bottom: 20px; }
+
+/* First impression: on a laptop the whole login fits in one screen, no page scroll.
+   The red panel stays put; only the form side scrolls if a long form (signup) needs it. */
+@media (min-width: 901px) {
+  .auth { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+  .auth-aside { padding: clamp(20px, 5vh, 56px) clamp(28px, 4vw, 56px); gap: clamp(12px, 3vh, 32px); }
+  .auth-main { overflow-y: auto; padding-top: clamp(12px, 3vh, 48px); padding-bottom: clamp(12px, 3vh, 48px); }
+  /* "safe center": centred when it fits, starts at the top when it does not */
+  .auth-main { justify-content: safe center; }
+}
+
+/* Short screens (most laptops, browser bars eat height): tighter spacing, same look */
+@media (max-height: 820px) {
+  .auth-aside h1 { font-size: clamp(1.5rem, 0.6rem + 3.6vh, 2.4rem); }
+  .auth-aside .lead { margin-top: 10px; font-size: var(--fs-md); }
+  .auth-aside .gold-rule { margin-bottom: 12px; }
+  .auth-points { margin-top: clamp(12px, 2.4vh, 24px); gap: clamp(6px, 1.2vh, 12px); }
+  .auth-points .icon-tile { width: 32px; height: 32px; }
+  .auth-crest { width: 46px; height: 46px; }
+  .auth-card { padding: 20px 28px; }
+  .auth-card h2 { font-size: 1.35rem; }
+  .auth-card .sub { margin-top: 4px; }
+  .auth-card-head { margin-bottom: 14px; }
+  .auth-seg { margin-bottom: 14px; }
+  .auth-card .stack { gap: 12px; }
+  .auth-card .btn-lg { min-height: 44px; }
+}
+@media (max-height: 660px) {
+  .auth-card { padding: 16px 24px; }
+  .auth-card-head { margin-bottom: 12px; }
+  .auth-seg { margin-bottom: 12px; }
+  .auth-card .stack { gap: 10px; }
+  .auth-card .field { gap: 4px; }
+  .auth-points li { font-size: var(--fs-sm); }
+}
+/* Very short screens, and phones: drop the one-line intro under the heading */
+@media (max-height: 600px), (max-width: 900px) and (max-height: 820px) {
+  .auth-card .sub { display: none; }
+}
+
+/* Phones and small tablets: the red panel goes away, no top bar, card starts near the top */
 @media (max-width: 900px) {
   .auth { grid-template-columns: 1fr; }
   .auth-aside { display: none; }
-  .auth-main { justify-content: flex-start; padding-top: 24px; }
-  .auth-mobile-brand { display: flex; }
+  .auth-main { justify-content: flex-start; padding-top: 16px; padding-bottom: 16px; }
+  .auth-mobile-brand { display: flex; margin-bottom: 12px; }
+  .auth-mobile-brand img { width: 36px; height: 36px; }
+  .auth-card { padding: 20px; }
 }
 
 /* ════════════ AI chat ════════════ */

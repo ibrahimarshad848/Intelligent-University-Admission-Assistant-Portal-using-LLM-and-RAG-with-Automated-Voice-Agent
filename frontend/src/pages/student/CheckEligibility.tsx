@@ -76,7 +76,7 @@ export default function CheckEligibility() {
           </div>
         )}
 
-        <div className="card card-accent" style={{ marginBottom: 20 }}>
+        <div className="card" style={{ marginBottom: 20 }}>
           <div className="grid-3">
             {[
               { icon: Medal, title: "Matric", sub: "Grade 10 / SSC", value: pct(matric) },
@@ -112,7 +112,7 @@ export default function CheckEligibility() {
         </div>
 
         {result && (
-          <section className="card fade-up" style={{ marginBottom: 20, borderLeft: `5px solid ${result.eligible ? "var(--c-success)" : "var(--c-danger)"}` }}>
+          <section className="card fade-up" style={{ marginBottom: 20, borderColor: result.eligible ? "var(--c-success)" : "var(--c-danger)" }}>
             <div className="row" style={{ marginBottom: 8 }}>
               {result.eligible
                 ? <CircleCheckBig size={26} style={{ color: "var(--c-success)" }} aria-hidden />
