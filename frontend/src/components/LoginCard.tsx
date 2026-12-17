@@ -167,7 +167,7 @@ export default function LoginCard() {
 
   return (
     <div className="auth-card fade-up">
-      <div style={{ marginBottom: 20 }}>
+      <div className="auth-card-head">
         <span className="eyebrow">{view === "signup" ? "New student" : "Welcome back"}</span>
         <h2 style={{ marginTop: 6 }}>{view === "signup" ? "Create your account" : "Sign in to the portal"}</h2>
         <p className="sub">
@@ -178,7 +178,7 @@ export default function LoginCard() {
       </div>
 
       {view === "login" && (
-        <div className="segmented" role="tablist" aria-label="Login type" style={{ marginBottom: 20 }}>
+        <div className="segmented auth-seg" role="tablist" aria-label="Login type">
           {(["student", "admin"] as const).map((m) => (
             <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => switchMode(m)}>
               {m === "student" ? <GraduationCap size={16} aria-hidden /> : <ShieldCheck size={16} aria-hidden />}

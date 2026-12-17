@@ -89,7 +89,7 @@ export default function Scholarships() {
             ) : (
               <div className="grid-auto" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(280px, 100%), 1fr))" }}>
                 {filtered.map(s => (
-                  <article key={s.id} className="card card-accent-gold stack" style={{ gap: 12 }}>
+                  <article key={s.id} className="card stack" style={{ gap: 12 }}>
                     <div className="row-between" style={{ alignItems: "flex-start" }}>
                       <span className={`badge badge-${typeTone[s.type as keyof typeof typeTone] ?? "neutral"}`}>{s.type}</span>
                       <span className="seal" aria-hidden>{s.match ? `${s.match}%` : <Award size={18} />}</span>
@@ -124,7 +124,7 @@ export default function Scholarships() {
           </div>
 
           <aside className="stack">
-            <div className="card card-accent">
+            <div className="card">
               <h3 style={{ fontSize: 16, marginBottom: 10 }}>How to apply</h3>
               <ol className="steps">
                 <li>Get the scholarship form from the Information Desk at the campus.</li>

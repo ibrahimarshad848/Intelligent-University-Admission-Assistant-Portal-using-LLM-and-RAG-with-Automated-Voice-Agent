@@ -168,7 +168,7 @@ export default function UniversityData() {
         {msg && <div style={{ marginBottom: 12 }}><Alert tone={msg.ok ? "success" : "error"}>{msg.text}</Alert></div>}
 
         {form ? (
-          <form className="card card-accent" style={{ marginBottom: 16 }} noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          <form className="card" style={{ marginBottom: 16 }} noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <h3 style={{ marginBottom: 14 }}>{editId ? "Edit" : "Add"} {single.toLowerCase()}</h3>
             <div className="grid-2">
               {tab.fields.map((f) => {

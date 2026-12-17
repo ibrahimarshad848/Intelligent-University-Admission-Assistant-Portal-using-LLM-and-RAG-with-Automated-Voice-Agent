@@ -70,7 +70,7 @@ export default function FeeStructure() {
         </div>
 
         {/* Total: a receipt-like card */}
-        <div className="card card-accent row-between" style={{ marginBottom: 16, background: "var(--c-surface)" }}>
+        <div className="card row-between" style={{ marginBottom: 16, background: "var(--c-surface)" }}>
           <div>
             <div className="stat-label">First semester total (tuition + registration)</div>
             <div className="serif" style={{ fontWeight: 700, fontSize: "clamp(24px, 4vw, 32px)", color: "var(--c-primary)", marginTop: 4 }}>
