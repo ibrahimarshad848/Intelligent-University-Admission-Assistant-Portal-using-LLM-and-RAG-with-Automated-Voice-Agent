@@ -16,6 +16,7 @@ from retell import Retell
 from supabase import Client
 
 from ..config import get_settings
+from . import voice_agent
 
 
 @lru_cache
@@ -119,17 +120,34 @@ def pick_voice(lang: str) -> str | None:
     return best
 
 
-def _override(lang: str, student_name: str) -> dict:
+def _override(lang: str, student_name: str, llm_id: str | None = None) -> dict:
     s = get_settings()
     L = LANG[lang]
     name = "" if not student_name or student_name == "Student" else f" {student_name.split()[0]}"
-    agent: dict[str, Any] = {"language": L["code"], "stt_mode": "accurate"}
+    agent: dict[str, Any] = {"language": L["code"], **voice_agent.human_settings(lang)}
     voice = pick_voice(lang)
     if voice:
         agent["voice_id"] = voice
         if lang == "ur" and voice.startswith("11labs"):
             agent["voice_model"] = "eleven_v3_conversational"  # ElevenLabs model that speaks Urdu
+    if llm_id:
+        # Our managed prompt (all knowledge inside, no "let me check") instead of the dashboard one.
+        agent["response_engine"] = {"type": "retell-llm", "llm_id": llm_id}
     return {"agent": agent, "retell_llm": {"begin_message": L["hello"].format(name=name, agent=s.retell_agent_name)}}
+
+
+def _fallbacks(full: dict) -> list[dict | None]:
+    """If Retell refuses a setting, retry with less so the call still starts. Noise cancellation and
+    the fast reply settings are kept as long as possible."""
+    a = full["agent"]
+    core = {k: a[k] for k in ("language", "response_engine", "voice_id", "voice_model", "stt_mode", "responsiveness",
+                              "interruption_sensitivity", "denoising_mode") if k in a}
+    safe = {k: a[k] for k in ("language", "stt_mode", "responsiveness", "interruption_sensitivity") if k in a}
+    return [full,
+            {"agent": core, "retell_llm": full["retell_llm"]},
+            {"agent": {**safe, "denoising_mode": "noise-cancellation"}, "retell_llm": full["retell_llm"]},
+            {"agent": {"language": a["language"]}},
+            None]
 
 
 def start_web_call(db: Client, student_id: str, application_id: str | None, purpose: str, admin_id: str,
@@ -146,24 +164,25 @@ def start_web_call(db: Client, student_id: str, application_id: str | None, purp
         "started_by_role": started_by_role, "agent_name": s.retell_agent_name, "language": language,
     }).execute().data[0]
     L = LANG[language]
+    know = voice_agent.knowledge_variables(db)
+    llm_id = voice_agent.ensure_llm(_retell()) if s.retell_managed_llm else None
     try:
         progs = db.table("programs").select("name").eq("is_active", True).order("name").execute().data or []
     except Exception:  # noqa: BLE001
         progs = []
     plist = ", ".join(p["name"] for p in progs)
-    known = (f" Programs Indus University offers: {plist}. For fees, eligibility, scholarships, dates and documents "
-             "call the function ask_indus_knowledge.") if plist else ""
+    # call_purpose is printed only by the old dashboard prompt (used if our managed prompt is refused):
+    # the language rule and the knowledge ride along with it so answers still come without a lookup.
+    known = (" ANSWER DIRECTLY from this Indus University knowledge, never say 'let me check', and do not call a "
+             f"function for these topics:\n{know['portal_facts']}")
     dyn = {**{k: str(v) for k, v in ctx.items()}, "agent_name": s.retell_agent_name,
            "call_language": L["name"], "language_rule": L["rule"],
-           # The live agent prompt already prints {{call_purpose}}, so the language rule rides along with it.
-           "programs_list": plist,
+           "programs_list": plist, "call_reason": purpose, **know,
            "call_purpose": f"{purpose}. {L['rule']}{known}"}
     base = {"agent_id": agent_id, "metadata": {"call_log_id": log["id"], "language": language},
             "retell_llm_dynamic_variables": dyn}
-    full = _override(language, ctx["student_name"])
-    # If Retell refuses a setting (e.g. a voice/model combination), retry with less, so the call still starts.
-    attempts = [full, {"agent": {"language": full["agent"]["language"]}, "retell_llm": full["retell_llm"]},
-                {"agent": {"language": full["agent"]["language"]}}, None]
+    full = _override(language, ctx["student_name"], llm_id)
+    attempts = _fallbacks(full)
     call, err = None, None
     for ov in attempts:
         try:
