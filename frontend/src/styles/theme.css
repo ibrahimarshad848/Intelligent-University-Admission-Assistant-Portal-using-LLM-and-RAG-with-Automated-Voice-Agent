@@ -193,9 +193,6 @@ input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:foc
 .card-body { padding: var(--sp-5); }
 .card-foot { padding: var(--sp-3) var(--sp-5); border-top: 1px solid var(--c-border); background: var(--c-surface-2); }
 .card-title { font-family: var(--font-serif); font-weight: 700; font-size: var(--fs-lg); margin: 0 0 var(--sp-3); }
-/* A thin brand rule on top of a card, like a letterhead */
-.card-accent { border-top: 3px solid var(--c-primary); }
-.card-accent-gold { border-top: 3px solid var(--c-gold); }
 
 /* ─────────── Buttons (slightly raised, press down) ─────────── */
 .btn {
@@ -339,13 +336,13 @@ input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:foc
 /* ─────────── Alerts ─────────── */
 .alert {
   display: flex; gap: 10px; align-items: flex-start; padding: 11px 14px; border-radius: var(--r-md);
-  font-size: var(--fs-sm); line-height: 1.5; border: 1px solid; border-left-width: 4px;
+  font-size: var(--fs-sm); line-height: 1.5; border: 1px solid;
 }
 .alert svg { flex-shrink: 0; margin-top: 2px; }
-.alert-error { background: var(--c-danger-soft); border-color: var(--c-primary-line); border-left-color: var(--c-danger); color: #7D1219; }
-.alert-success { background: var(--c-success-soft); border-color: #C3DDCB; border-left-color: var(--c-success); color: #1F5536; }
-.alert-warning { background: var(--c-warning-soft); border-color: #EBD3A6; border-left-color: var(--c-warning); color: #6E4708; }
-.alert-info { background: var(--c-info-soft); border-color: var(--c-border-strong); border-left-color: var(--c-gold); color: var(--c-text); }
+.alert-error { background: var(--c-danger-soft); border-color: var(--c-primary-line); color: #7D1219; }
+.alert-success { background: var(--c-success-soft); border-color: #C3DDCB; color: #1F5536; }
+.alert-warning { background: var(--c-warning-soft); border-color: #EBD3A6; color: #6E4708; }
+.alert-info { background: var(--c-info-soft); border-color: var(--c-border-strong); color: var(--c-text); }
 
 /* ─────────── Icon tiles (raised knobs) ─────────── */
 .icon-tile {
@@ -417,12 +414,11 @@ input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:foc
 .section-title { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin: var(--sp-6) 0 var(--sp-3); }
 .section-title h2 { font-size: var(--fs-lg); }
 
-/* Welcome banner: paper with a crimson edge, no gradients */
+/* Welcome banner: plain paper card, no coloured edge, no gradients */
 .banner {
   position: relative; overflow: hidden;
   background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--r-xl);
   box-shadow: var(--shadow-raised); padding: clamp(18px, 3vw, 28px) clamp(18px, 3vw, 32px);
-  border-left: 6px solid var(--c-primary);
 }
 .banner::after {
   /* faint ruled-paper lines in the corner */

@@ -1,6 +1,6 @@
 // Everything that names or pictures the university lives here.
-// To use the real logo: replace src/assets/logo.svg (keep the name), or point `logo` at a new file.
-import logo from "@/assets/logo.svg";
+// The real Indus admission logo (maroon cap + chat bubble, transparent PNG). Favicon: public/favicon.png.
+import logo from "@/assets/logo.png";
 
 export const BRAND = {
   logo,
