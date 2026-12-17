@@ -1,6 +1,8 @@
 """RAG: put Indus University files into the database, then answer questions from them."""
 import logging
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from supabase import Client
@@ -50,25 +52,45 @@ def ingest_source(db: Client, source_id: str) -> None:
         db.table("rag_sources").update({"status": "failed", "error_message": str(e)[:500]}).eq("id", source_id).execute()
 
 
-def get_ai_settings(db: Client) -> dict[str, Any]:
-    return db.table("ai_settings").select("*").eq("id", 1).single().execute().data
+_settings_cache: dict[str, tuple[float, dict]] = {}
+
+
+def get_ai_settings(db: Client, max_age: float = 60) -> dict[str, Any]:
+    """Cached for a minute: every saved round trip makes the voice agent answer sooner."""
+    hit = _settings_cache.get("s")
+    if hit and time.time() - hit[0] < max_age:
+        return hit[1]
+    data = db.table("ai_settings").select("*").eq("id", 1).single().execute().data
+    _settings_cache["s"] = (time.time(), data)
+    return data
+
+
+def _safe_facts(db: Client) -> str:
+    try:
+        return portal_facts(db)
+    except Exception:  # noqa: BLE001
+        log.exception("could not load portal facts")
+        return ""
+
+
+def _search(db: Client, question: str, top_k: int) -> list[dict]:
+    try:
+        qvec = llm.embed_query(question)
+        return db.rpc("match_rag_chunks", {"query_embedding": qvec, "match_count": top_k}).execute().data or []
+    except Exception:  # noqa: BLE001
+        log.exception("RAG search failed")
+        return []
 
 
 def answer(db: Client, question: str, history: list[dict] | None = None, voice: bool = False) -> dict[str, Any]:
     """Answers from (1) the portal's own tables (programs, fees, scholarships, dates, documents)
     and (2) the most similar chunks of the indexed Indus University pages and files."""
     settings = get_ai_settings(db)
-    try:
-        facts = portal_facts(db)
-    except Exception:  # noqa: BLE001
-        log.exception("could not load portal facts")
-        facts = ""
-    try:
-        qvec = llm.embed_query(question)
-        matches = db.rpc("match_rag_chunks", {"query_embedding": qvec, "match_count": settings["top_k"]}).execute().data or []
-    except Exception:  # noqa: BLE001
-        log.exception("RAG search failed")
-        matches = []
+    # Portal tables and the vector search run at the same time (both wait on the network).
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_facts = pool.submit(_safe_facts, db)
+        f_matches = pool.submit(_search, db, question, settings["top_k"])
+        facts, matches = f_facts.result(), f_matches.result()
     matches = [m for m in matches if (m.get("similarity") or 0) >= 0.3]
 
     if not matches and not facts:
@@ -79,8 +101,11 @@ def answer(db: Client, question: str, history: list[dict] | None = None, voice: 
     if history:
         past = "\n".join(f"{h['role']}: {h['content']}" for h in history[-6:])
         past = f"Earlier conversation:\n{past}\n\n"
-    style = ("This answer will be SPOKEN on a phone call: 1-4 short sentences, no lists, no symbols, no markdown. "
+    style = ("This answer will be SPOKEN on a phone call: 1-3 short, warm sentences, no lists, no symbols, "
+             "no markdown, numbers written the way people say them. Give the real details first. "
              "If asked for all programs, name them naturally in one or two sentences. "
+             "Never reply with only 'visit the website' or 'contact the office': if the exact detail is missing, "
+             "share the closest information you do have, then mention the admissions office for that one detail. "
              if voice else "")
     prompt = (
         f"{past}OFFICIAL PORTAL DATA (always correct and complete for programs, fees, scholarships, dates, documents):\n"

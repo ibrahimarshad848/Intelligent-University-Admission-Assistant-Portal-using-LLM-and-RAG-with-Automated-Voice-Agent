@@ -120,5 +120,10 @@ def test_web_call_retries_without_override(monkeypatch):
                                                             provider="cartesia", voice_id="cartesia-Sana")])))
     db = DB({"profiles": [{"id": "s1", "full_name": "Ali", "phone": None, "role": "student"}]})
     out = calls.start_web_call(db, "s1", None, "general_help", "s1", "student", language="en")
-    assert out["call_id"] == "call_2" and len(seen) == 2 and seen[1]["agent"] == {"language": "en-IN"}
+    # 1st try (everything) and 2nd (core settings, still with the voice) are refused; the 3rd drops the
+    # voice but keeps fast replies and noise cancellation.
+    assert out["call_id"] == "call_2" and len(seen) == 3
+    third = seen[2]["agent"]
+    assert "voice_id" not in third and third["language"] == "en-IN"
+    assert third["denoising_mode"] == "noise-cancellation" and third["stt_mode"] == "fast"
     get_settings.cache_clear()

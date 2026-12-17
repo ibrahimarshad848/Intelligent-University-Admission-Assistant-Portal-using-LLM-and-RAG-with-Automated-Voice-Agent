@@ -61,3 +61,14 @@ Student call se pehle Urdu ya English chunta hai. Backend har call par Retell ko
 - female voice jis ka accent Pakistani / South Asian ho (Retell ki voice list se khud chunta hai).
   Koi khaas voice chahiye to Vercel mein `RETELL_VOICE_ID_UR` / `RETELL_VOICE_ID_EN` daal dein.
 - pehla jumla (begin_message) usi zaban mein, aur prompt mein "sirf isi zaban mein baat karo" ka rule.
+
+## Tez aur insaani awaaz (2026-12-17)
+
+Pehle har sawal par agent hamara webhook bulata tha (Retell -> Vercel -> Supabase -> Gemini), "ek minute, dekh ke batati hoon" kehta tha, aur der lagti thi.
+Ab:
+- Call shuru hote hi saari portal info (programs, fees, scholarships, dates, documents) aur RAG pages/PDFs ka text prompt mein chala jata hai (`{{portal_facts}}`, `{{extra_knowledge}}`). Agent seedha jawab deta hai. Webhook sirf bohat kam wale sawalon ke liye backup hai.
+- Prompt aur tools code mein hain: `backend/app/services/voice_agent.py`. Backend khud Retell mein ek LLM banata/update karta hai (marker `[indus-ayesha-voice]`) aur har call par `agent_override.agent.response_engine` se use karta hai. Dashboard kholne ki zaroorat nahi. Purana tareeqa chahiye ho to Vercel mein `RETELL_MANAGED_LLM=false`.
+- Har call par: `stt_mode fast`, `responsiveness 1`, dynamic responsiveness, backchannel ("جی", "اچھا"), natural filler words, `denoising_mode = noise-and-background-speech-cancellation` (aas paas ki awaazein kat jati hain; free credit thora zyada lagta hai).
+- Browser mic: echo cancellation, noise suppression, auto gain ON.
+- Backend Vercel region `bom1` (Mumbai), Supabase ke paas, taake har database call tez ho.
+- PDF: Admin > RAG Data Sources mein PDF upload karein (4 MB tak). Uska text agle call se agent ke paas hota hai.
