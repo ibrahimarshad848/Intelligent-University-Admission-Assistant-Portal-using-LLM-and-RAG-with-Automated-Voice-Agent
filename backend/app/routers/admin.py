@@ -254,7 +254,7 @@ def delete_source(source_id: UUID, db: Client = Depends(get_db)):
 # ---------------------------------------------------------------- AI management
 @router.get("/ai-settings")
 def ai_settings(db: Client = Depends(get_db)):
-    return rag.get_ai_settings(db)
+    return rag.get_ai_settings(db, max_age=0)
 
 
 @router.patch("/ai-settings")
@@ -263,6 +263,7 @@ def update_ai_settings(body: AiSettingsUpdate, admin: CurrentUser = Depends(requ
     changes = body.model_dump(exclude_none=True)
     if not changes:
         raise HTTPException(400, "Nothing to update")
+    rag._settings_cache.clear()
     return db.table("ai_settings").update({**changes, "updated_by": admin.id}).eq("id", 1).execute().data[0]
 
 

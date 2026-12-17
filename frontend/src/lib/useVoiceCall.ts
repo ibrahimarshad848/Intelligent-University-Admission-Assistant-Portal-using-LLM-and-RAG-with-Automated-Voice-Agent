@@ -52,7 +52,8 @@ export function useVoiceCall(endpoint: string) {
     set("mic");
     try {
       // Ask for the microphone first, so a blocked mic does not use up a call.
-      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Same clean-mic settings the Retell SDK uses for the call (noise suppression, echo cancel, auto gain).
+      const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
       s.getTracks().forEach((t) => t.stop());
     } catch (e) {
       setError(readable(e)); set("error"); return;

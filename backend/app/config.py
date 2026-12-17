@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     # a female voice with a Pakistani / South Asian accent.
     retell_voice_id_ur: str = ""
     retell_voice_id_en: str = ""
+    # Optional: use this Retell LLM id for calls. Empty = the backend creates/finds its own managed LLM
+    # (prompt in app/services/voice_agent.py) so the dashboard never has to be opened.
+    retell_llm_id: str = ""
+    # Set to false to use the dashboard agent exactly as it is (old behaviour).
+    retell_managed_llm: bool = True
 
     # Email (free): Gmail SMTP with an App Password (500 emails/day) or any other SMTP.
     # Empty = fall back to Supabase's built-in mailer (only 2 emails per hour).
