@@ -4,7 +4,7 @@ import logo from "@/assets/logo.png";
 
 export const BRAND = {
   logo,
-  university: "Indus University",
+  university: "University",
   product: "Admission Portal",
   adminProduct: "Admin Console",
   tagline: "Admissions, answered.",
