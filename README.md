@@ -74,7 +74,7 @@ Unit, integration, security and responsive UI tests. See [TESTING.md](TESTING.md
 
 - Muhammad Ibrahim Arshad
 - Muhammad Onaibuddin Malik
-- Hamza Qamar Uddin
+- Hamza Qamar Uddin (298-2023) - GitHub: [@Hamza-Qamar12](https://github.com/Hamza-Qamar12)
 - Syed Anas Ali
 
 Supervisor: Ms. Rabia Altaf Kalhoro
