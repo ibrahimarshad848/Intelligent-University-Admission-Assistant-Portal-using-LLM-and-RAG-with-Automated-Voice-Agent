@@ -73,7 +73,7 @@ Unit, integration, security and responsive UI tests. See [TESTING.md](TESTING.md
 ## Team
 
 - Muhammad Ibrahim Arshad
-- Muhammad Onaibuddin Malik
+- Muhammad Onaibuddin Malik (24-2023) - GitHub: [@Muhammad-Onaibuddin-Malik](https://github.com/Muhammad-Onaibuddin-Malik)
 - Hamza Qamar Uddin
 - Syed Anas Ali (381-2023) - GitHub: [@anasali155cas-lang](https://github.com/anasali155cas-lang)
 
