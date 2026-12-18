@@ -75,6 +75,6 @@ Unit, integration, security and responsive UI tests. See [TESTING.md](TESTING.md
 - Muhammad Ibrahim Arshad
 - Muhammad Onaibuddin Malik
 - Hamza Qamar Uddin
-- Syed Anas Ali
+- Syed Anas Ali (381-2023) - GitHub: [@anasali155cas-lang](https://github.com/anasali155cas-lang)
 
 Supervisor: Ms. Rabia Altaf Kalhoro
