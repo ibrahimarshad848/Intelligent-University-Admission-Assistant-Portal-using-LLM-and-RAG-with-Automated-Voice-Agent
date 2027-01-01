@@ -61,10 +61,13 @@ def keepalive(authorization: str | None = Header(None), db: Client = Depends(get
     secret = os.getenv("CRON_SECRET")
     if secret and authorization != f"Bearer {secret}":
         raise HTTPException(401, "Unauthorized")
+    from .ratelimit import limit
+    limit(db, "cron-keepalive", 3, 3600, "Too many runs")  # safe even when no secret is set
     db.table("programs").select("id").limit(1).execute()
     from .services import mailer
-    retried = mailer.retry_failed(db) if mailer.configured() else None
-    return {"status": "ok", "emails": retried}
+    if mailer.configured():
+        mailer.retry_failed(db)
+    return {"status": "ok"}
 
 
 @app.get("/cron/reminders", include_in_schema=False)

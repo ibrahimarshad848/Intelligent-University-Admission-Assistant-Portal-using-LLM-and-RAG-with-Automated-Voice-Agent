@@ -6,7 +6,7 @@ from ..auth import CurrentUser, get_current_user
 from ..config import get_settings
 from ..db import get_db, new_anon_client
 from ..ratelimit import client_ip, limit
-from ..services import mailer
+from ..services import mailer, passwords
 from ..schemas import (Academics, AdminOtpSend, AdminOtpVerify, EmailOnly, LoginRequest, ProfileUpdate, RefreshRequest,
                        SetPasswordRequest, StudentSignup)
 
@@ -43,6 +43,7 @@ def signup_student(body: StudentSignup, request: Request, db: Client = Depends(g
         raise HTTPException(409, "An account with this email already exists")
     if body.cnic and db.table("profiles").select("id").eq("cnic", body.cnic).limit(1).execute().data:
         raise HTTPException(409, "An account with this CNIC / B-Form already exists")
+    passwords.refuse_leaked(body.password)
 
     verify_to = f"{get_settings().frontend_url}/?verified=1"
     meta = {"full_name": body.full_name, "phone": body.phone or "", "cnic": body.cnic or ""}
@@ -201,6 +202,7 @@ def set_password(body: SetPasswordRequest, request: Request, db: Client = Depend
         user = None
     if user is None:
         raise HTTPException(401, "This link has expired. Please request a new one.")
+    passwords.refuse_leaked(body.password)
     db.auth.admin.update_user_by_id(user.id, {"password": body.password})
     return {"message": "Password saved. You can now log in."}
 
