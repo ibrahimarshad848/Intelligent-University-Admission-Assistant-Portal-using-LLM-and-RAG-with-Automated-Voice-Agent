@@ -100,7 +100,7 @@ export default function CallPopup({ call, onClose, onRetry, onChoose, subtitle }
                 </button>
               ))}
             </div>
-            <div className="center" style={{ fontSize: 11, color: "#8E827A", marginTop: 10 }}>
+            <div className="center" style={{ fontSize: 11, color: "#A89D95", marginTop: 10 }}>
               {name} will speak only this language for the whole call.
             </div>
             <div className="center" style={{ marginTop: 14 }}>
@@ -114,7 +114,7 @@ export default function CallPopup({ call, onClose, onRetry, onChoose, subtitle }
             {status === "error" ? (
               <div style={{ color: "#F5A3A8" }}>{error}</div>
             ) : lines.length === 0 ? (
-              <div className="center" style={{ color: "#8E827A", marginTop: 44 }}>
+              <div className="center" style={{ color: "#A89D95", marginTop: 44 }}>
                 {status === "live" ? `Say "Hello" to ${name}. Live captions show here.`
                   : status === "ended" ? "No conversation recorded." : "Live captions will show here."}
               </div>

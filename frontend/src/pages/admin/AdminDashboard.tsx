@@ -140,7 +140,7 @@ export default function AdminDashboard() {
             <div className="stack-sm">
               {notifications.length === 0 && <p className="small muted">{loading ? "Loading..." : "Nothing needs your attention."}</p>}
               {notifications.map((n, i) => (
-                <Alert key={i} tone={toneOf[n.type as keyof typeof toneOf] ?? "info"}>{n.msg}<span className="xsmall" style={{ opacity: 0.7 }}> · {n.time}</span></Alert>
+                <Alert key={i} tone={toneOf[n.type as keyof typeof toneOf] ?? "info"}>{n.msg}<span className="xsmall"> · {n.time}</span></Alert>
               ))}
             </div>
           </section>

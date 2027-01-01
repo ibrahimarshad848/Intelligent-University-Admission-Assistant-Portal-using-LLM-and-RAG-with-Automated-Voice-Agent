@@ -28,14 +28,14 @@
   /* Text */
   --c-text: #1F1B1A;
   --c-text-2: #6B6561;
-  --c-text-3: #8C847E;            /* hints, never for important text */
+  --c-text-3: #6F6862;            /* hints; passes WCAG AA on every light surface */
 
   /* Lines */
   --c-border: #E6DFD8;
   --c-border-strong: #D3C8BD;
 
   /* Status */
-  --c-success: #2F7D4F;
+  --c-success: #2A7048;
   --c-success-soft: #E5F1E9;
   --c-warning: #C98A1B;
   --c-warning-text: #8A5A0B;
@@ -570,7 +570,7 @@ label:has(> input:focus-visible) .tick { outline: 2px solid var(--c-primary); ou
 .call-lang button:active { transform: translateY(2px); }
 .call-lang .big { font-size: 22px; font-weight: 700; }
 .call-lang .small-l { font-size: 12px; opacity: 0.8; }
-.call-foot { font-size: 10.5px; color: #8E827A; text-align: center; padding: 0 16px 14px; }
+.call-foot { font-size: 10.5px; color: #A89D95; text-align: center; padding: 0 16px 14px; }
 
 /* Upload drop area: a sunken tray with a dashed edge */
 .dropzone {

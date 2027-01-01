@@ -9,6 +9,14 @@ from datetime import date
 
 from supabase import Client
 
+ABOUT_PORTAL = """ABOUT THIS PORTAL (what students can do here):
+- AI Assistant: this chat answers admission questions by text or microphone.
+- Voice call: yes, the portal has a calling agent. Press "Call admission agent" on the dashboard, choose Urdu or English and talk in the browser. It does not call a phone number.
+- My Profile: save matric and inter marks. Check Eligibility: see which programs match the marks, with the reason.
+- Apply: apply to a program from Check Eligibility, then upload documents and follow the status in My Applications.
+- Programs, Fee Structure, Scholarships, Required Documents and Deadlines pages show the same data as this list.
+- Emails: account verification, application decision and a reminder that can be turned off."""
+
 _cache: dict[str, tuple[float, str]] = {}
 TTL = 300  # seconds: admin edits show up within 5 minutes
 
@@ -66,7 +74,7 @@ def portal_facts(db: Client) -> str:
     dl = db.table("deadlines").select("title,event_date,program_id").gte("event_date", date.today().isoformat()) \
         .order("event_date").limit(20).execute().data or []
     if dl:
-        lines.append("\nUPCOMING ADMISSION DATES:")
+        lines.append("\nUPCOMING ADMISSION DATES (provisional: tell the student to confirm with the admissions office):")
         for d in dl:
             lines.append(f"- {d['title']}: {d['event_date']}" +
                          (f" ({names[d['program_id']]})" if d.get("program_id") in names else ""))
@@ -76,6 +84,7 @@ def portal_facts(db: Client) -> str:
         for d in docs:
             lines.append(f"- {d['name']}" + ("" if d.get("is_mandatory", True) else " (optional)") +
                          (f" (for {names[d['program_id']]})" if d.get("program_id") in names else ""))
+    lines.append("\n" + ABOUT_PORTAL)
     text = "\n".join(lines)
     _cache["facts"] = (time.time(), text)
     return text
