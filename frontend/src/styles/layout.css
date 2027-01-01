@@ -55,9 +55,9 @@
 .sidebar-dark .brand-name { color: var(--c-on-ink); }
 .sidebar-dark .brand-sub { color: var(--c-on-ink-2); }
 .sidebar-dark .sidebar-brand img { background: #fff; border-radius: 10px; padding: 3px; }
-.sidebar-dark .sidebar-label { color: #8E827A; }
+.sidebar-dark .sidebar-label { color: #A89D95; }
 .sidebar-dark .nav-item { color: var(--c-on-ink-2); }
-.sidebar-dark .nav-item svg { color: #8E827A; }
+.sidebar-dark .nav-item svg { color: #A89D95; }
 .sidebar-dark .nav-item:hover { background: var(--c-ink-2); color: var(--c-on-ink); }
 .sidebar-dark .nav-item:hover svg { color: var(--c-on-ink); }
 .sidebar-dark .nav-item.active {

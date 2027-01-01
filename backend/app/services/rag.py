@@ -1,5 +1,6 @@
 """RAG: put Indus University files into the database, then answer questions from them."""
 import logging
+import re
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -82,6 +83,20 @@ def _search(db: Client, question: str, top_k: int) -> list[dict]:
         return []
 
 
+_ROMAN_URDU = set("""hai hain ho hun hoon kya kia kitni kitna kitne kaise kaisa kesay kab kahan kon kaun konsi kaunsa mein mujhe mujhay
+mera meri mere main hum aap tum batao bataen batayen btao chahiye chahta chahti nahi nahin aur liye karna karni karte sakta sakti
+sakte wala wali yeh yaar acha achcha theek haal ke ki ka se ko""".split())
+
+
+def reply_language(question: str) -> str:
+    """Decided by code: the model used to slip into Roman Urdu for English questions."""
+    if re.search(r"[\u0600-\u06FF]", question):
+        return "Urdu script"
+    words = re.findall(r"[a-z]+", question.lower())
+    hits = sum(w in _ROMAN_URDU for w in words)
+    return "Roman Urdu (Urdu in English letters)" if hits >= 2 or (hits and len(words) <= 3) else "English"
+
+
 def answer(db: Client, question: str, history: list[dict] | None = None, voice: bool = False) -> dict[str, Any]:
     """Answers from (1) the portal's own tables (programs, fees, scholarships, dates, documents)
     and (2) the most similar chunks of the indexed Indus University pages and files."""
@@ -107,13 +122,15 @@ def answer(db: Client, question: str, history: list[dict] | None = None, voice: 
              "Never reply with only 'visit the website' or 'contact the office': if the exact detail is missing, "
              "share the closest information you do have, then mention the admissions office for that one detail. "
              if voice else "")
+    language = ("Reply in the same language the student used (Urdu script, Roman Urdu or English)." if voice else
+                f"Write the whole reply in {reply_language(question)}, even if earlier messages used another language.")
     prompt = (
         f"{past}OFFICIAL PORTAL DATA (always correct and complete for programs, fees, scholarships, dates, documents):\n"
         f"{facts or '(none)'}\n\n"
         f"More Indus University information:\n{context or '(none)'}\n\n"
         f"Student question: {question}\n\n"
         f"Answer using only the information above. {style}"
-        "Reply in the same language the student used (Urdu script, Roman Urdu or English). "
+        f"{language} "
         "If it is really not there, say you do not know and suggest the admissions office."
     )
     text = llm.generate(prompt, settings["system_prompt"], float(settings["temperature"]))

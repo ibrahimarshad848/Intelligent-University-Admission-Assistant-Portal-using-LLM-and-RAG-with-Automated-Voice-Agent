@@ -52,7 +52,7 @@ export default function StudentDashboard() {
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const daysLeft = Math.max(0, Math.round((new Date(`${d.event_date}T00:00:00`).getTime() - today.getTime()) / 86400000));
     return { title: d.title, date: formatDate(d.event_date), daysLeft,
-             tone: daysLeft <= 14 ? "var(--c-danger)" : daysLeft <= 35 ? "var(--c-warning)" : "var(--c-success)" };
+             tone: daysLeft <= 14 ? "var(--c-danger)" : daysLeft <= 35 ? "var(--c-warning-text)" : "var(--c-success)" };
   });
 
   return (

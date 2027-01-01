@@ -49,3 +49,23 @@ def test_answer_uses_portal_data_even_without_rag_matches(monkeypatch):
     out = rag.answer(DB(TABLES), "Indus kaun se programs offer karti hai?", voice=True)
     assert out["answer"] == "We offer BSCS and BE Civil."
     assert "BE Civil Engineering" in seen["p"] and "SPOKEN" in seen["p"]
+
+
+def test_reply_language_follows_the_question():
+    for q in ("Which scholarships are available?", "How are you dear", "I want to get admissions in Indus tell me about indus",
+              "What is the fee for BS Computer Science?", "Hi"):
+        assert rag.reply_language(q) == "English", q
+    for q in ("BS Computer Science ki fee kitni hai aur eligibility kya hai?", "Kya Haal hain badsha?",
+              "ke app mein kya calling agent ki feature hai ismein"):
+        assert rag.reply_language(q).startswith("Roman Urdu"), q
+    assert rag.reply_language("فیس کتنی ہے؟") == "Urdu script"
+
+
+def test_chat_prompt_has_language_rule_and_portal_features(monkeypatch):
+    facts._cache.clear()
+    seen = {}
+    monkeypatch.setattr(rag, "get_ai_settings", lambda db: {"top_k": 5, "system_prompt": "x", "temperature": 0.2})
+    monkeypatch.setattr(rag.llm, "embed_query", lambda q: [0.0])
+    monkeypatch.setattr(rag.llm, "generate", lambda prompt, sp, t: seen.setdefault("p", prompt) and "ok")
+    rag.answer(DB(TABLES), "Does the app have a calling agent?", [{"role": "user", "content": "fee kitni hai"}])
+    assert "whole reply in English" in seen["p"] and "the portal has a calling agent" in seen["p"]

@@ -25,8 +25,10 @@ type Client = {
 
 function readable(e: unknown): string {
   const raw = e instanceof Error ? e.message : typeof e === "string" ? e : JSON.stringify(e);
-  if (/\b(permission|notallowed|denied)/i.test(raw)) return "Microphone is blocked. Allow the microphone for this site (lock icon in the address bar) and try again.";
-  if (/\bnotfound|no (audio |input )?device/i.test(raw)) return "No microphone found. Connect a microphone or headset and try again.";
+  // Browsers put the reason in the error name ("NotFoundError"), not always in the message.
+  const probe = e instanceof Error ? `${e.name} ${raw}` : raw;
+  if (/\b(permission|notallowed|denied)/i.test(probe)) return "Microphone is blocked. Allow the microphone for this site (lock icon in the address bar) and try again.";
+  if (/\bnotfound|device not found|no (audio |input )?device/i.test(probe)) return "No microphone found. Connect a microphone or headset and try again.";
   if (/error starting call|\bice\b|webrtc|failed to fetch|networkerror/i.test(raw)) return "Could not connect the call. Check your internet and try again.";
   return raw || "The call stopped because of an error.";
 }
